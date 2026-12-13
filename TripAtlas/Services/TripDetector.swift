@@ -66,32 +66,62 @@ struct TripDetector: Sendable {
     }
 
     func detect(_ samples: [PhotoSample]) -> [Candidate] {
+        detectWithReport(samples).candidates
+    }
+
+    /// Распознавание + отчёт о том, что и почему произошло (для диагностики).
+    func detectWithReport(_ samples: [PhotoSample]) -> (candidates: [Candidate], report: DetectionReport) {
         let sorted = samples.sorted { $0.date < $1.date }
         let homes = HomeResolver(samples: sorted, config: config)
-        guard homes.hasAnyHome else { return [] }
+        var report = DetectionReport()
+        report.homes = homes.info
+        guard homes.hasAnyHome else { return ([], report) }
 
         var result: [Candidate] = []
         var current: [PhotoSample] = []
         var lastHomeDate: Date?
 
+        func year(_ date: Date) -> Int { Calendar.current.component(.year, from: date) }
+
         func flush() {
+            guard let first = current.first, let last = current.last else { return }
+            let y = year(first.date)
+            report.years[y, default: .init()].segments += 1
             if current.count >= config.minPhotos {
-                result.append(Candidate(id: current[0].id, photos: current, route: Self.simplifiedRoute(current)))
+                result.append(Candidate(id: first.id, photos: current, route: Self.simplifiedRoute(current)))
+                report.years[y, default: .init()].trips += 1
+                let days = Date.dayCount(from: first.date, to: last.date)
+                report.longestTripDays = max(report.longestTripDays, days)
+                if days > 21 { report.longTrips += 1 }
+            } else {
+                report.years[y, default: .init()].droppedSmall += 1
             }
             current.removeAll()
         }
 
         for sample in sorted {
-            guard let home = homes.home(for: sample.date) else { continue }
+            let y = year(sample.date)
+            report.years[y, default: .init()].samples += 1
+            guard let home = homes.home(for: sample.date) else {
+                report.samplesWithoutHome += 1
+                continue
+            }
             let isAway = sample.distanceKm(to: home) > config.homeRadiusKm
 
             if isAway {
+                report.years[y, default: .init()].away += 1
                 if let last = current.last {
                     let gap = sample.date.timeIntervalSince(last.date)
                     let returnedHome = lastHomeDate.map {
                         $0 > last.date && sample.date.timeIntervalSince($0) > config.homeReturnHours * 3600
                     } ?? false
-                    if gap > config.maxGapHours * 3600 || returnedHome { flush() }
+                    if gap > config.maxGapHours * 3600 {
+                        report.splitsByGap += 1
+                        flush()
+                    } else if returnedHome {
+                        report.splitsByReturn += 1
+                        flush()
+                    }
                 }
                 current.append(sample)
             } else {
@@ -99,7 +129,7 @@ struct TripDetector: Sendable {
             }
         }
         flush()
-        return result
+        return (result, report)
     }
 
     // MARK: - Утилиты
@@ -131,9 +161,48 @@ struct TripDetector: Sendable {
 }
 
 /// Определяет «дом» пользователя по годам.
+/// Что происходило при распознавании — без координат, только числа.
+struct DetectionReport: Codable {
+    struct Year: Codable {
+        /// Фото с геометкой за год.
+        var samples = 0
+        /// Из них дальше радиуса дома.
+        var away = 0
+        /// Отрезков «вдали от дома».
+        var segments = 0
+        /// Отрезков, ставших поездками.
+        var trips = 0
+        /// Отрезков, отброшенных из-за малого числа фото.
+        var droppedSmall = 0
+    }
+
+    var years: [Int: Year] = [:]
+    var homes = HomeResolver.Info()
+    var samplesWithoutHome = 0
+    var splitsByGap = 0
+    var splitsByReturn = 0
+    var longestTripDays = 0
+    /// Поездок длиннее 3 недель — признак склеенных поездок или неверного дома.
+    var longTrips = 0
+}
+
 struct HomeResolver {
+    /// Откуда взят дом каждого года и насколько он уверенный.
+    struct Info: Codable {
+        struct Entry: Codable {
+            /// Дней со съёмкой в «домашней» ячейке ~5×5 км.
+            var days = 0
+            var coordinate: Coordinate?
+            /// Свой дом года или общий (если за год мало фото).
+            var ownForYear = false
+        }
+        var global: Entry?
+        var byYear: [Int: Entry] = [:]
+    }
+
     private var byYear: [Int: Coordinate] = [:]
     private var global: Coordinate?
+    private(set) var info = Info()
 
     var hasAnyHome: Bool { global != nil }
 
@@ -145,11 +214,18 @@ struct HomeResolver {
     }
 
     init(samples: [PhotoSample], config: TripDetector.Config) {
-        global = Self.home(in: samples, cell: config.homeCellDegrees, minDays: 1)
+        if let g = Self.homeWithDays(in: samples, cell: config.homeCellDegrees, minDays: 1) {
+            global = g.0
+            info.global = .init(days: g.1, coordinate: g.0, ownForYear: false)
+        }
         let groups = Dictionary(grouping: samples) { Calendar.current.component(.year, from: $0.date) }
         for (year, group) in groups {
-            if let h = Self.home(in: group, cell: config.homeCellDegrees, minDays: config.minHomeDaysPerYear) {
-                byYear[year] = h
+            if let h = Self.homeWithDays(in: group, cell: config.homeCellDegrees, minDays: config.minHomeDaysPerYear) {
+                byYear[year] = h.0
+                info.byYear[year] = .init(days: h.1, coordinate: h.0, ownForYear: true)
+            } else if let best = Self.homeWithDays(in: group, cell: config.homeCellDegrees, minDays: 1) {
+                // Своего дома нет (мало дней) — используется общий; запоминаем, сколько было.
+                info.byYear[year] = .init(days: best.1, coordinate: global, ownForYear: false)
             }
         }
     }
@@ -162,6 +238,11 @@ struct HomeResolver {
     private struct Accumulator { var days = Set<Int>(); var lat = 0.0; var lon = 0.0; var n = 0 }
 
     static func home(in samples: [PhotoSample], cell: Double, minDays: Int) -> Coordinate? {
+        homeWithDays(in: samples, cell: cell, minDays: minDays)?.0
+    }
+
+    /// Дом и число разных дней со съёмкой в нём.
+    static func homeWithDays(in samples: [PhotoSample], cell: Double, minDays: Int) -> (Coordinate, Int)? {
         var cells: [Cell: Accumulator] = [:]
         for s in samples {
             let key = Cell(x: Int((s.latitude / cell).rounded(.down)), y: Int((s.longitude / cell).rounded(.down)))
@@ -175,7 +256,7 @@ struct HomeResolver {
         }
         guard let best = cells.values.max(by: { $0.days.count < $1.days.count }),
               best.days.count >= minDays, best.n > 0 else { return nil }
-        return Coordinate(latitude: best.lat / Double(best.n), longitude: best.lon / Double(best.n))
+        return (Coordinate(latitude: best.lat / Double(best.n), longitude: best.lon / Double(best.n)), best.days.count)
     }
 }
 

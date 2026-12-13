@@ -45,6 +45,8 @@ struct HomeView: View {
 
                         if !stats.countryCodes.isEmpty { countriesSection }
 
+                        if importer.accessLimited { limitedAccessBanner }
+
                         statusSection
 
                         ForEach(tripsByYear, id: \.year) { group in
@@ -107,8 +109,10 @@ struct HomeView: View {
                 await importer.cleanUpAll(trips, in: context)
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active, let last = importer.lastScan,
-                      Date().timeIntervalSince(last) > 600 else { return }
+                guard phase == .active, let last = importer.lastScan else { return }
+                // Вернулись из Настроек с полным доступом — сразу пересканировать.
+                let accessChanged = importer.accessLimited && PhotoLibraryService.status == .authorized
+                guard accessChanged || Date().timeIntervalSince(last) > 600 else { return }
                 Task { await rescan() }
             }
             .onChange(of: trips.count) {
@@ -220,6 +224,26 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// Доступ только к выбранным фото — самая частая причина «нашлось мало поездок».
+    private var limitedAccessBanner: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Приложение видит не все фото", systemImage: "photo.badge.exclamationmark")
+                .font(.headline)
+            Text("Вы разрешили доступ только к выбранным снимкам, поэтому найдены не все поездки. Откройте Фото → «Полный доступ».")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("Открыть настройки") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glass()
     }
 
     @ViewBuilder
