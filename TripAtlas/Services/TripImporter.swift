@@ -1,4 +1,6 @@
 import Foundation
+import Photos
+import UIKit
 import SwiftData
 import Observation
 
@@ -17,40 +19,105 @@ final class TripImporter {
     /// Поездки, в которых сейчас ищутся служебные фото.
     private(set) var cleaningIDs: Set<String> = []
     private(set) var lastScan: Date?
+    /// Отчёт о последнем сканировании (экран «Диагностика»).
+    private(set) var lastReport: ScanReport?
+    /// Приложению дан доступ только к выбранным фото.
+    private(set) var accessLimited = false
 
     // MARK: - Сканирование
 
     func scan(existing: [Trip], dismissed: Set<String>) async {
         guard phase != .scanning else { return }
+        let started = Date()
 
         var status = PhotoLibraryService.status
         if status == .notDetermined { status = await PhotoLibraryService.requestAccess() }
+        accessLimited = status == .limited
+
+        var report = ScanReport()
+        report.appVersion = Diagnostics.appVersion
+        report.device = Diagnostics.deviceModel
+        report.system = UIDevice.current.systemVersion
+        report.access = Self.accessName(status)
+        report.existingTrips = existing.count
+
         guard status == .authorized || status == .limited else {
             phase = .denied
+            Diagnostics.save(report)
+            lastReport = report
             return
         }
 
         phase = .scanning
         let config = TripDetector.Config.fromDefaults()
-        let found = await Task.detached(priority: .userInitiated) {
-            let samples = PhotoLibraryService.fetchGeotaggedSamples()
+        report.homeRadiusKm = config.homeRadiusKm
+        report.maxGapHours = config.maxGapHours
+        report.minPhotos = config.minPhotos
+
+        let (found, library, detection) = await Task.detached(priority: .userInitiated) {
+            let (samples, stats) = PhotoLibraryService.fetchGeotaggedSamplesWithStats()
             HomeStore.save(from: samples, config: config)
-            return TripDetector(config: config).detect(samples)
+            let (candidates, detection) = TripDetector(config: config).detectWithReport(samples)
+            return (candidates, stats, detection)
         }.value
 
         let existingRanges = existing.map { ($0.startDate, $0.endDate) }
         let existingSignatures = Set(existing.map(\.signature))
 
-        candidates = found
-            .filter { candidate in
-                !dismissed.contains(candidate.id)
-                && !existingSignatures.contains(candidate.id)
-                && !existingRanges.contains { candidate.start <= $0.1 && candidate.end >= $0.0 }
+        var fresh: [TripDetector.Candidate] = []
+        for candidate in found {
+            if dismissed.contains(candidate.id) {
+                report.skippedDismissed += 1
+            } else if existingSignatures.contains(candidate.id) {
+                report.skippedExisting += 1
+            } else if existingRanges.contains(where: { candidate.start <= $0.1 && candidate.end >= $0.0 }) {
+                report.skippedOverlap += 1
+            } else {
+                fresh.append(candidate)
             }
-            .sorted { $0.start > $1.start }
+        }
+        candidates = fresh.sorted { $0.start > $1.start }
 
         lastScan = .now
         phase = .ready
+
+        report.library = library
+        report.detection = detection
+        report.found = found.count
+        report.suggested = fresh.count
+        report.duration = Date().timeIntervalSince(started)
+        await finishReport(report)
+    }
+
+    /// Дописывает в отчёт города «дома» и сохраняет его.
+    private func finishReport(_ report: ScanReport) async {
+        var report = report
+        if let global = report.detection.homes.global?.coordinate {
+            report.homeCities["all"] = await Self.cityName(global)
+        }
+        for (year, entry) in report.detection.homes.byYear where entry.ownForYear {
+            if let coordinate = entry.coordinate {
+                report.homeCities[String(year)] = await Self.cityName(coordinate)
+            }
+        }
+        Diagnostics.save(report)
+        lastReport = report
+    }
+
+    private static func cityName(_ c: Coordinate) async -> String {
+        let place = await GeocodingService.shared.place(latitude: c.latitude, longitude: c.longitude)
+        return place.city ?? place.country ?? "?"
+    }
+
+    private static func accessName(_ status: PHAuthorizationStatus) -> String {
+        switch status {
+        case .authorized: "full"
+        case .limited: "limited"
+        case .denied: "denied"
+        case .restricted: "restricted"
+        case .notDetermined: "notDetermined"
+        @unknown default: "unknown"
+        }
     }
 
     // MARK: - Действия с предложениями

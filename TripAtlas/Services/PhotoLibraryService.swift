@@ -14,6 +14,12 @@ enum PhotoLibraryService {
 
     /// Все фото и видео с геолокацией, по возрастанию даты. Вызывать не на главном потоке.
     static func fetchGeotaggedSamples() -> [PhotoSample] {
+        fetchGeotaggedSamplesWithStats().samples
+    }
+
+    /// То же плюс статистика медиатеки для диагностики.
+    static func fetchGeotaggedSamplesWithStats() -> (samples: [PhotoSample], stats: LibraryStats) {
+        var stats = LibraryStats()
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d",
@@ -24,16 +30,34 @@ enum PhotoLibraryService {
         var samples: [PhotoSample] = []
         samples.reserveCapacity(result.count / 2)
         result.enumerateObjects { asset, _, _ in
+            stats.total += 1
+            if asset.mediaType == .video { stats.videos += 1 }
+            let year = asset.creationDate.map { Calendar.current.component(.year, from: $0) } ?? 0
+            stats.byYear[year, default: .init()].total += 1
+
             // Скриншоты — не фото из поездки, даже если у них есть геометка.
-            guard !asset.mediaSubtypes.contains(.photoScreenshot) else { return }
-            guard let location = asset.location else { return }
+            if asset.mediaSubtypes.contains(.photoScreenshot) {
+                stats.screenshots += 1
+                return
+            }
+            guard let location = asset.location else {
+                stats.noLocation += 1
+                return
+            }
             let c = location.coordinate
-            guard CLLocationCoordinate2DIsValid(c), !(c.latitude == 0 && c.longitude == 0) else { return }
+            guard CLLocationCoordinate2DIsValid(c), !(c.latitude == 0 && c.longitude == 0) else {
+                stats.invalidLocation += 1
+                return
+            }
             let date = asset.creationDate ?? location.timestamp
+            stats.byYear[year, default: .init()].withLocation += 1
             samples.append(PhotoSample(id: asset.localIdentifier, date: date,
                                        latitude: c.latitude, longitude: c.longitude))
         }
-        return samples
+        stats.withLocation = samples.count
+        stats.first = samples.first?.date
+        stats.last = samples.last?.date
+        return (samples, stats)
     }
 
     /// Геотегированные фото с указанными идентификаторами.
@@ -48,6 +72,25 @@ enum PhotoLibraryService {
         }
         return samples
     }
+}
+
+/// Сколько и каких снимков видит приложение — для диагностики распознавания.
+struct LibraryStats: Codable {
+    struct Year: Codable {
+        var total = 0
+        var withLocation = 0
+    }
+
+    var total = 0
+    var videos = 0
+    var screenshots = 0
+    var noLocation = 0
+    var invalidLocation = 0
+    var withLocation = 0
+    var first: Date?
+    var last: Date?
+    /// Год съёмки → всего и с геометкой (0 — без даты).
+    var byYear: [Int: Year] = [:]
 }
 
 /// Загрузка превью и полноразмерных изображений из PhotoKit.

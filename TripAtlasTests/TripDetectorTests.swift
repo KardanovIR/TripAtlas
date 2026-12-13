@@ -52,4 +52,37 @@ final class TripDetectorTests: XCTestCase {
         let photos = (0..<20).map { sample("p\($0)", paris, dayOffset: Double($0) * 0.01, jitter: Double($0) * 0.0005) }
         XCTAssertEqual(TripDetector.placeAnchors(photos).count, 1)
     }
+
+    func testDetectionReportExplainsWhatHappened() {
+        var photos = homeDays(0...19)
+        photos += (0..<10).map { sample("paris-\($0)", paris, dayOffset: 20 + Double($0) * 0.4, jitter: Double($0) * 0.002) }
+        photos += homeDays(25...30)
+        photos += (0..<2).map { sample("rome-\($0)", rome, dayOffset: 31 + Double($0) * 0.1) }   // мало фото
+        photos += homeDays(33...40)
+
+        let (trips, report) = TripDetector().detectWithReport(photos)
+        let year = Calendar.current.component(.year, from: base)
+        let stats = report.years.values.reduce(into: DetectionReport.Year()) {
+            $0.samples += $1.samples; $0.away += $1.away; $0.trips += $1.trips; $0.droppedSmall += $1.droppedSmall
+        }
+
+        XCTAssertEqual(trips.count, 1)
+        XCTAssertEqual(stats.samples, photos.count)
+        XCTAssertEqual(stats.away, 12)
+        XCTAssertEqual(stats.trips, 1)
+        XCTAssertEqual(stats.droppedSmall, 1)
+        XCTAssertNotNil(report.homes.global)
+        XCTAssertGreaterThanOrEqual(report.homes.global?.days ?? 0, 20)
+        XCTAssertNotNil(report.years[year])
+    }
+
+    func testHintsPointAtLimitedAccessAndMissingLocations() {
+        var report = ScanReport()
+        report.access = "limited"
+        report.library.total = 100
+        report.library.withLocation = 10
+        let hints = report.hints.joined(separator: "\n")
+        XCTAssertTrue(hints.contains("Доступ только к выбранным фото"))
+        XCTAssertTrue(hints.contains("Геометка есть только у 10%"))
+    }
 }

@@ -72,6 +72,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        DiagnosticsView()
+                    } label: {
+                        Label("Диагностика распознавания", systemImage: "stethoscope")
+                    }
+                } footer: {
+                    Text("Если поездок нашлось меньше, чем было, — здесь видно почему. Отчёт можно отправить разработчику.")
+                }
+
+                Section {
                     Label("Фото анализируются только на устройстве. Для названий городов (Apple) и их границ (сервер TripAtlas на данных OpenStreetMap) отправляются лишь координаты.", systemImage: "lock.shield")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
