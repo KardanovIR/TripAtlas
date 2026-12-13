@@ -37,7 +37,7 @@ struct Place: Codable, Hashable, Identifiable {
     /// Ключ уникальности города: одноимённые города в разных странах различаются.
     var cityKey: String? { city.map { "\($0)|\(countryCode ?? "")" } }
 
-    var name: String { city ?? country ?? "Без названия" }
+    var name: String { city ?? country ?? L("Без названия") }
 
     var displayName: String {
         [city, country].compactMap { $0 }.joined(separator: ", ")

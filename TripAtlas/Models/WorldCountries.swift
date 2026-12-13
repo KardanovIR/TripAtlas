@@ -8,13 +8,13 @@ enum Continent: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .europe: "Европа"
-        case .asia: "Азия"
-        case .africa: "Африка"
-        case .northAmerica: "Северная Америка"
-        case .southAmerica: "Южная Америка"
-        case .oceania: "Океания"
-        case .other: "Другие"
+        case .europe: L("Европа")
+        case .asia: L("Азия")
+        case .africa: L("Африка")
+        case .northAmerica: L("Северная Америка")
+        case .southAmerica: L("Южная Америка")
+        case .oceania: L("Океания")
+        case .other: L("Другие")
         }
     }
 

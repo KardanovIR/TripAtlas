@@ -32,7 +32,7 @@ enum ShareService {
 
     /// Подпись к публикации.
     static func caption(for title: String) -> String {
-        var text = "\(title) — мои путешествия в \(ShareConfig.brandName) ✈️"
+        var text = L("%@ — мои путешествия в %@ ✈️", title, ShareConfig.brandName)
         if let link = ShareConfig.appLink { text += "\n\(link)" }
         return text
     }

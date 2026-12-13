@@ -81,8 +81,9 @@ final class TripDetectorTests: XCTestCase {
         report.access = "limited"
         report.library.total = 100
         report.library.withLocation = 10
-        let hints = report.hints.joined(separator: "\n")
-        XCTAssertTrue(hints.contains("Доступ только к выбранным фото"))
-        XCTAssertTrue(hints.contains("Геометка есть только у 10%"))
+        // Ограниченный доступ, мало геометок, дом не найден — тексты зависят от языка, проверяем суть.
+        XCTAssertEqual(report.hints.count, 3)
+        XCTAssertTrue(report.hints[0].contains("100"))
+        XCTAssertTrue(report.hints[1].contains("10"))
     }
 }

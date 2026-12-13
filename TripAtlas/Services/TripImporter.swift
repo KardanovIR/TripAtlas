@@ -23,11 +23,21 @@ final class TripImporter {
     private(set) var lastReport: ScanReport?
     /// Приложению дан доступ только к выбранным фото.
     private(set) var accessLimited = false
+    /// Демо-режим: медиатека не читается, поездки — примеры.
+    let isDemo: Bool
+
+    init(demo: Bool = false) {
+        isDemo = demo
+        if demo {
+            phase = .ready
+            lastScan = .now
+        }
+    }
 
     // MARK: - Сканирование
 
     func scan(existing: [Trip], dismissed: Set<String>) async {
-        guard phase != .scanning else { return }
+        guard phase != .scanning, !isDemo else { return }
         let started = Date()
 
         var status = PhotoLibraryService.status
@@ -198,7 +208,7 @@ final class TripImporter {
     /// Оценивает фото поездки: прячет чеки, документы и прочие служебные снимки,
     /// запоминает оценки красоты и делает обложкой лучшее фото.
     func cleanUp(_ trip: Trip, in context: ModelContext) async {
-        guard !trip.photosAnalyzed, !cleaningIDs.contains(trip.signature) else { return }
+        guard !isDemo, !trip.photosAnalyzed, !cleaningIDs.contains(trip.signature) else { return }
         cleaningIDs.insert(trip.signature)
         defer { cleaningIDs.remove(trip.signature) }
 

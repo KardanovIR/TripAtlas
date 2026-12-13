@@ -96,27 +96,6 @@ struct Chip: View {
     }
 }
 
-// MARK: - Русские склонения
-
-enum RU {
-    /// plural(3, "город", "города", "городов") -> "города"
-    static func word(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let n10 = n % 10, n100 = n % 100
-        if n10 == 1 && n100 != 11 { return one }
-        if (2...4).contains(n10) && !(12...14).contains(n100) { return few }
-        return many
-    }
-
-    static func count(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        "\(n) \(word(n, one, few, many))"
-    }
-
-    static func cities(_ n: Int) -> String { count(n, "город", "города", "городов") }
-    static func countries(_ n: Int) -> String { count(n, "страна", "страны", "стран") }
-    static func photos(_ n: Int) -> String { count(n, "фото", "фото", "фото") }
-    static func days(_ n: Int) -> String { count(n, "день", "дня", "дней") }
-    static func trips(_ n: Int) -> String { count(n, "поездка", "поездки", "поездок") }
-}
 
 // MARK: - Кнопки
 

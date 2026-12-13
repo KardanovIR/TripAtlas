@@ -14,7 +14,7 @@ struct HiddenPhotosView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Приложение решило, что это чеки, документы, фото экранов или досок, и убрало их из поездки, карточек и видео. Отметьте те, что нужно вернуть.")
+                    Text(L("Приложение решило, что это чеки, документы, фото экранов или досок, и убрало их из поездки, карточек и видео. Отметьте те, что нужно вернуть."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 20)
@@ -30,17 +30,17 @@ struct HiddenPhotosView: View {
             }
             .overlay {
                 if trip.hiddenAssets.isEmpty {
-                    ContentUnavailableView("Всё вернули", systemImage: "checkmark.circle")
+                    ContentUnavailableView(L("Всё вернули"), systemImage: "checkmark.circle")
                 }
             }
-            .navigationTitle("Скрытые фото")
+            .navigationTitle(L("Скрытые фото"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") { dismiss() }
+                    Button(L("Готово")) { dismiss() }
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button(selected.isEmpty ? "Вернуть все" : "Вернуть выбранные (\(selected.count))") {
+                    Button(selected.isEmpty ? L("Вернуть все") : L("Вернуть выбранные (%@)", "\(selected.count)")) {
                         restore(selected.isEmpty ? Set(trip.hiddenAssets.map(\.id)) : selected)
                     }
                     .fontWeight(.semibold)

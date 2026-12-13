@@ -34,8 +34,8 @@ struct TripDetailView: View {
         }
         var title: String {
             switch self {
-            case .city(let z): "Убрать «\(z.name)» из поездки?"
-            case .country(let c): "Убрать \(Geo.flag(for: c)) \(Geo.countryName(for: c)) из поездки?"
+            case .city(let z): L("Убрать «%@» из поездки?", z.name)
+            case .country(let c): L("Убрать %@ из поездки?", "\(Geo.flag(for: c)) \(Geo.countryName(for: c))")
             }
         }
     }
@@ -97,7 +97,7 @@ struct TripDetailView: View {
         .confirmationDialog(removeCandidate?.title ?? "", isPresented: Binding(
             get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }
         ), titleVisibility: .visible, presenting: removeCandidate) { target in
-            Button("Убрать", role: .destructive) {
+            Button(L("Убрать"), role: .destructive) {
                 withAnimation(.snappy) {
                     switch target {
                     case .city(let zone): trip.removePlace(id: zone.id)
@@ -108,23 +108,23 @@ struct TripDetailView: View {
                 try? context.save()
             }
         } message: { _ in
-            Text("Пропадёт с карты и из статистики. Фото останутся в поездке.")
+            Text(L("Пропадёт с карты и из статистики. Фото останутся в поездке."))
         }
         .task {
             await importer.backfillAssignments(trip, in: context)
             await importer.cleanUp(trip, in: context)
         }
         .sheet(isPresented: $showHidden) { HiddenPhotosView(trip: trip) }
-        .alert("Название поездки", isPresented: $isRenaming) {
-            TextField("Название", text: $draftTitle)
-            Button("Сохранить") {
+        .alert(L("Название поездки"), isPresented: $isRenaming) {
+            TextField(L("Название"), text: $draftTitle)
+            Button(L("Сохранить")) {
                 let trimmed = draftTitle.trimmingCharacters(in: .whitespaces)
                 if !trimmed.isEmpty { trip.title = trimmed }
             }
-            Button("Отмена", role: .cancel) {}
+            Button(L("Отмена"), role: .cancel) {}
         }
-        .confirmationDialog("Удалить поездку?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
+        .confirmationDialog(L("Удалить поездку?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L("Удалить"), role: .destructive) {
                 // Сначала уходим с экрана, потом удаляем — чтобы не рендерить удалённую модель.
                 let trip = trip
                 dismiss()
@@ -134,7 +134,7 @@ struct TripDetailView: View {
                 }
             }
         } message: {
-            Text("Фотографии в медиатеке останутся. Поездка больше не будет предлагаться.")
+            Text(L("Фотографии в медиатеке останутся. Поездка больше не будет предлагаться."))
         }
     }
 
@@ -180,10 +180,10 @@ struct TripDetailView: View {
 
     private var statsPanel: some View {
         HStack(spacing: 0) {
-            stat(trip.dayCount, RU.word(trip.dayCount, "день", "дня", "дней"))
-            stat(trip.assetIdentifiers.count, "фото")
-            stat(trip.cityKeys.count, RU.word(trip.cityKeys.count, "город", "города", "городов"))
-            stat(Int(trip.distanceKm.rounded()), "км")
+            stat(trip.dayCount, Plural.word(trip.dayCount, .day))
+            stat(trip.assetIdentifiers.count, L("фото"))
+            stat(trip.cityKeys.count, Plural.word(trip.cityKeys.count, .city))
+            stat(Int(trip.distanceKm.rounded()), L("км"))
         }
         .padding(.vertical, 18)
         .glass(cornerRadius: 26)
@@ -205,7 +205,7 @@ struct TripDetailView: View {
 
     private var mapSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: "Где я был", trailing: RU.cities(zones.count))
+            SectionTitle(title: L("Где я был"), trailing: Plural.count(zones.count, .city))
 
             ZoneMap(zones: zones, position: $mapPosition,
                     onSelect: { openedZone = $0 }, labelDistance: 1_500_000)
@@ -241,17 +241,17 @@ struct TripDetailView: View {
 
     private var citiesSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: "Города")
+            SectionTitle(title: L("Города"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(zones) { zone in
                         CityCard(zone: zone, isFocused: focusedZone == zone.id)
                             .onTapGesture { focus(zone) }
                             .contextMenu {
-                                Button("Фото из города", systemImage: "photo.on.rectangle") { openedZone = zone }
-                                Button("Показать на карте", systemImage: "map") { focus(zone) }
+                                Button(L("Фото из города"), systemImage: "photo.on.rectangle") { openedZone = zone }
+                                Button(L("Показать на карте"), systemImage: "map") { focus(zone) }
                                 Divider()
-                                Button("Я здесь не был", systemImage: "mappin.slash", role: .destructive) {
+                                Button(L("Я здесь не был"), systemImage: "mappin.slash", role: .destructive) {
                                     removeCandidate = .city(zone)
                                 }
                             }
@@ -266,13 +266,13 @@ struct TripDetailView: View {
 
     private var countriesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Страны")
+            SectionTitle(title: L("Страны"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(trip.countryCodes, id: \.self) { code in
                         Chip(text: "\(Geo.flag(for: code))  \(Geo.countryName(for: code))")
                             .contextMenu {
-                                Button("Я не был в этой стране", systemImage: "flag.slash", role: .destructive) {
+                                Button(L("Я не был в этой стране"), systemImage: "flag.slash", role: .destructive) {
                                     removeCandidate = .country(code)
                                 }
                             }
@@ -280,7 +280,7 @@ struct TripDetailView: View {
                 }
             }
             .scrollClipDisabled()
-            Text("Удерживайте город или страну, чтобы убрать ошибочно определённое место — например, фото из самолёта.")
+            Text(L("Удерживайте город или страну, чтобы убрать ошибочно определённое место — например, фото из самолёта."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -298,7 +298,7 @@ struct TripDetailView: View {
     private var photosSection: some View {
         VStack(alignment: .leading, spacing: 30) {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Фотографии", trailing: RU.photos(trip.assetIdentifiers.count))
+                SectionTitle(title: L("Фотографии"), trailing: Plural.count(trip.assetIdentifiers.count, .photo))
                 hiddenPhotosRow
             }
             .padding(.horizontal, 20)
@@ -328,13 +328,13 @@ struct TripDetailView: View {
         if importer.cleaningIDs.contains(trip.signature) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Ищу чеки, документы и другие служебные фото…")
+                Text(L("Ищу чеки, документы и другие служебные фото…"))
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
         } else if !trip.hiddenAssets.isEmpty {
             Button { showHidden = true } label: {
-                Label("Скрыто \(trip.hiddenAssets.count) служебных фото — чеки, документы", systemImage: "eye.slash")
+                Label(L("Скрыто %@ служебных фото — чеки, документы", "\(trip.hiddenAssets.count)"), systemImage: "eye.slash")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -347,7 +347,7 @@ struct TripDetailView: View {
             Button { openShare(.image) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "sparkles")
-                    Text("Поделиться поездкой")
+                    Text(L("Поделиться поездкой"))
                     Spacer(minLength: 0)
                 }
                 .font(.headline)
@@ -362,7 +362,7 @@ struct TripDetailView: View {
             Button { openShare(.video) } label: {
                 VStack(spacing: 2) {
                     Image(systemName: "play.rectangle.fill").font(.headline)
-                    Text("Видео").font(.caption2.weight(.semibold))
+                    Text(L("Видео")).font(.caption2.weight(.semibold))
                 }
                 .foregroundStyle(.white)
                 .frame(width: 72, height: 54)
@@ -387,11 +387,11 @@ struct TripDetailView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button("Переименовать", systemImage: "pencil") {
+                Button(L("Переименовать"), systemImage: "pencil") {
                     draftTitle = trip.title
                     isRenaming = true
                 }
-                Button("Удалить поездку", systemImage: "trash", role: .destructive) {
+                Button(L("Удалить поездку"), systemImage: "trash", role: .destructive) {
                     confirmDelete = true
                 }
             } label: {
@@ -435,7 +435,7 @@ private struct CityCard: View {
                 Text(zone.name)
                     .font(.headline)
                     .lineLimit(1)
-                Text("\(Geo.flag(for: zone.countryCode)) \(RU.photos(zone.photoCount))\(visitText)")
+                Text("\(Geo.flag(for: zone.countryCode)) \(Plural.count(zone.photoCount, .photo))\(visitText)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -460,7 +460,7 @@ private struct DayHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("День \(day.index)")
+                Text(L("День %@", "\(day.index)"))
                     .font(Theme.title(22))
                 Text(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(.subheadline)

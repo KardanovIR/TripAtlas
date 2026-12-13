@@ -165,8 +165,8 @@ private struct ZoneLabel: View {
 struct ZoneLegend: View {
     var body: some View {
         HStack(spacing: 14) {
-            item(1, "1 раз")
-            item(2, "2 раза")
+            item(1, L("1 раз"))
+            item(2, L("2 раза"))
             item(3, "3+")
         }
         .font(.caption.weight(.medium))
@@ -200,14 +200,14 @@ struct WorldMapView: View {
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
-                    Text("Нажмите на город, чтобы открыть фото")
+                    Text(L("Нажмите на город, чтобы открыть фото"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ZoneLegend()
                 }
                 .padding(.bottom, 24)
             }
-            .navigationTitle(RU.cities(zones.count))
+            .navigationTitle(Plural.count(zones.count, .city))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationDestination(item: $selected) { zone in

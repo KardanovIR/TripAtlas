@@ -41,7 +41,7 @@ struct ShareSubject {
     var shareTitle: String {
         switch kind {
         case .trip: title
-        case .year(let year): "Мой \(year) год в путешествиях"
+        case .year(let year): L("Мой %@ год в путешествиях", String(year))
         }
     }
 
@@ -75,12 +75,12 @@ extension ShareSubject {
     @MainActor
     static func trip(_ trip: Trip) -> ShareSubject {
         var stats = [
-            ShareStat(value: "\(trip.dayCount)", label: RU.word(trip.dayCount, "день", "дня", "дней")),
-            ShareStat(value: "\(trip.cityKeys.count)", label: RU.word(trip.cityKeys.count, "город", "города", "городов")),
-            ShareStat(value: "\(trip.assetIdentifiers.count)", label: "фото"),
+            ShareStat(value: "\(trip.dayCount)", label: Plural.word(trip.dayCount, .day)),
+            ShareStat(value: "\(trip.cityKeys.count)", label: Plural.word(trip.cityKeys.count, .city)),
+            ShareStat(value: "\(trip.assetIdentifiers.count)", label: L("фото")),
         ]
         let km = Int(trip.distanceKm.rounded())
-        if km >= 10 { stats.append(ShareStat(value: km.formatted(), label: "км")) }
+        if km >= 10 { stats.append(ShareStat(value: km.formatted(), label: L("км"))) }
 
         let stops = trip.places.map { place in
             Stop(name: place.name,
@@ -150,10 +150,10 @@ extension ShareSubject {
         let cityCount = Set(trips.flatMap(\.cityKeys)).count
         let days = trips.reduce(0) { $0 + $1.dayCount }
         let stats = [
-            ShareStat(value: "\(trips.count)", label: RU.word(trips.count, "поездка", "поездки", "поездок")),
-            ShareStat(value: "\(countries.count)", label: RU.word(countries.count, "страна", "страны", "стран")),
-            ShareStat(value: "\(cityCount)", label: RU.word(cityCount, "город", "города", "городов")),
-            ShareStat(value: "\(days)", label: RU.word(days, "день", "дня", "дней")),
+            ShareStat(value: "\(trips.count)", label: Plural.word(trips.count, .trip)),
+            ShareStat(value: "\(countries.count)", label: Plural.word(countries.count, .country)),
+            ShareStat(value: "\(cityCount)", label: Plural.word(cityCount, .city)),
+            ShareStat(value: "\(days)", label: Plural.word(days, .day)),
         ]
 
         var dates: [String: Date] = [:]
@@ -176,7 +176,7 @@ extension ShareSubject {
         return ShareSubject(
             kind: .year(year),
             title: String(year),
-            subtitle: "Мой год в путешествиях",
+            subtitle: L("Мой год в путешествиях"),
             flags: countries.map(Geo.flag(for:)).joined(),
             stats: stats,
             places: places,

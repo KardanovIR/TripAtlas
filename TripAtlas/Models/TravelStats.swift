@@ -31,17 +31,17 @@ enum TripTitleBuilder {
             switch cities.count {
             case 0: return places.first?.country ?? fallback(start)
             case 1: return cities[0]
-            case 2: return "\(cities[0]) и \(cities[1])"
-            default: return "\(cities[0]), \(cities[1]) и ещё \(cities.count - 2)"
+            case 2: return L("%@ и %@", cities[0], cities[1])
+            default: return L("%@, %@ и ещё %@", cities[0], cities[1], "\(cities.count - 2)")
             }
         }
 
         let names = countries.map(Geo.countryName(for:))
         if names.count <= 3 { return names.joined(separator: " · ") }
-        return names.prefix(2).joined(separator: " · ") + " и ещё \(names.count - 2)"
+        return names.prefix(2).joined(separator: " · ") + " " + L("и ещё %@", "\(names.count - 2)")
     }
 
     static func fallback(_ start: Date) -> String {
-        "Поездка, " + start.formatted(.dateTime.month(.wide).year())
+        L("Поездка, %@", start.formatted(.dateTime.month(.wide).year()))
     }
 }

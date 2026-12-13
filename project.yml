@@ -1,5 +1,6 @@
 name: TripAtlas
 options:
+  developmentLanguage: ru
   bundleIdPrefix: com.example
   deploymentTarget:
     iOS: "18.0"
@@ -32,6 +33,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "Путешествия"
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Приложение анализирует даты и геолокацию ваших фото, чтобы автоматически находить поездки. Фото не покидают устройство."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Чтобы сохранять карточки ваших поездок в Фото."
+        # Переводы этих строк и названия — в Resources/InfoPlist.xcstrings
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         # Только HTTPS (сервер границ городов) и SHA-256 для имён файлов кэша — шифрование не требует экспортной декларации.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

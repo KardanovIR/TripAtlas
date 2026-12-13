@@ -72,12 +72,12 @@ struct YearRecapBanner: View {
     var body: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Мой \(String(year))")
+                Text(L("Мой %@", String(year)))
                     .font(Theme.title(30))
-                Text("\(RU.trips(trips)) · \(RU.countries(countries))")
+                Text("\(Plural.count(trips, .trip)) · \(Plural.count(countries, .country))")
                     .font(.subheadline.weight(.medium))
                     .opacity(0.9)
-                Text("Итоги года — картинкой или видео")
+                Text(L("Итоги года — картинкой или видео"))
                     .font(.caption.weight(.semibold))
                     .opacity(0.75)
                     .padding(.top, 2)

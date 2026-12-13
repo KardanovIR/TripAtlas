@@ -38,8 +38,8 @@ enum FlyoverPreparation {
         let place = await GeocodingService.shared.place(latitude: home.latitude, longitude: home.longitude)
         let center = Mercator.project(home)
         let homeStop = FlyoverCity(
-            name: place.city ?? "Дом",
-            subtitle: "🏠 Дом",
+            name: place.city ?? L("Дом"),
+            subtitle: L("🏠 Дом"),
             order: 0,
             center: center,
             rings: [],

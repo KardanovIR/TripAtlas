@@ -9,9 +9,9 @@ enum ShareTemplate: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .poster: "Постер"
-        case .collage: "Коллаж"
-        case .map: "Карта"
+        case .poster: L("Постер")
+        case .collage: L("Коллаж")
+        case .map: L("Карта")
         }
     }
 

@@ -80,15 +80,15 @@ struct PhotoViewer: View {
             }
         }
         .confirmationDialog(
-            "Убрать \(confirmCountry.map(Geo.countryName(for:)) ?? "") из поездки?",
+            L("Убрать %@ из поездки?", confirmCountry.map(Geo.countryName(for:)) ?? ""),
             isPresented: Binding(get: { confirmCountry != nil }, set: { if !$0 { confirmCountry = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Убрать страну", role: .destructive) {
+            Button(L("Убрать страну"), role: .destructive) {
                 if let code = confirmCountry { trip?.removeCountry(code); save() }
             }
         } message: {
-            Text("Все города этой страны пропадут из поездки. Фото останутся.")
+            Text(L("Все города этой страны пропадут из поездки. Фото останутся."))
         }
     }
 
@@ -97,12 +97,12 @@ struct PhotoViewer: View {
         let place = trip.place(containing: assetID)
         Menu {
             if let place {
-                Button("Я здесь не был", systemImage: "mappin.slash") {
+                Button(L("Я здесь не был"), systemImage: "mappin.slash") {
                     withAnimation { trip.unassign(assetID) }
                     save()
                 }
                 if let code = place.countryCode, let country = place.country {
-                    Button("Убрать «\(country)» из поездки", systemImage: "flag.slash", role: .destructive) {
+                    Button(L("Убрать «%@» из поездки", country), systemImage: "flag.slash", role: .destructive) {
                         confirmCountry = code
                     }
                 }
@@ -110,7 +110,7 @@ struct PhotoViewer: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: place == nil ? "mappin.slash" : "mappin.and.ellipse")
-                Text(place.map { "\(Geo.flag(for: $0.countryCode)) \($0.displayName)" } ?? "Не привязано к городу")
+                Text(place.map { "\(Geo.flag(for: $0.countryCode)) \($0.displayName)" } ?? L("Не привязано к городу"))
                     .lineLimit(1)
                 if place != nil {
                     Image(systemName: "chevron.up.chevron.down").font(.caption2)

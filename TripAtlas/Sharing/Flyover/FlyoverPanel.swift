@@ -63,12 +63,12 @@ struct FlyoverPanel: View {
     private var statusOverlay: some View {
         switch model.state {
         case .idle, .preparing:
-            progressBadge(value: model.state == .idle ? 0 : fraction, title: "Готовлю карту и фото…")
+            progressBadge(value: model.state == .idle ? 0 : fraction, title: L("Готовлю карту и фото…"))
         case .rendering(let value):
-            progressBadge(value: value, title: "Собираю видео…")
+            progressBadge(value: value, title: L("Собираю видео…"))
         case .ready:
             if model.isOutdated {
-                Button("Пересобрать с новыми настройками") { model.build() }
+                Button(L("Пересобрать с новыми настройками")) { model.build() }
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -79,7 +79,7 @@ struct FlyoverPanel: View {
         case .failed(let message):
             VStack(spacing: 12) {
                 Text(message).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-                Button("Попробовать снова") { model.build() }
+                Button(L("Попробовать снова")) { model.build() }
                     .buttonStyle(.borderedProminent)
             }
             .padding(20)
@@ -121,10 +121,10 @@ struct FlyoverPanel: View {
             ForEach(FlyoverPace.allCases) { pace in
                 chip(pace.title, selected: model.pace == pace) { model.pace = pace }
             }
-            chip("Фото", systemImage: model.showPhotos ? "checkmark.circle.fill" : "photo",
+            chip(L("Фото"), systemImage: model.showPhotos ? "checkmark.circle.fill" : "photo",
                  selected: model.showPhotos) { model.showPhotos.toggle() }
             if model.isYear {
-                chip("Дом", systemImage: model.showHome ? "checkmark.circle.fill" : "house",
+                chip(L("Дом"), systemImage: model.showHome ? "checkmark.circle.fill" : "house",
                      selected: model.showHome) { model.showHome.toggle() }
             }
         }
@@ -166,7 +166,7 @@ struct FlyoverPanel: View {
             } label: {
                 HStack(spacing: 10) {
                     if isWorking { ProgressView().tint(.white) } else { Image(systemName: "play.rectangle.fill") }
-                    Text(ShareService.canShareToInstagram ? "В историю Instagram" : "Поделиться видео")
+                    Text(ShareService.canShareToInstagram ? L("В историю Instagram") : L("Поделиться видео"))
                 }
                 .font(.headline)
                 .foregroundStyle(.white)
@@ -180,8 +180,8 @@ struct FlyoverPanel: View {
             .opacity(disabled ? 0.6 : 1)
 
             HStack(spacing: 10) {
-                secondaryButton("Сохранить", systemImage: "square.and.arrow.down") { Task { await save() } }
-                secondaryButton("Ещё", systemImage: "square.and.arrow.up") { openActivity() }
+                secondaryButton(L("Сохранить"), systemImage: "square.and.arrow.down") { Task { await save() } }
+                secondaryButton(L("Ещё"), systemImage: "square.and.arrow.up") { openActivity() }
             }
             .disabled(disabled)
             .opacity(disabled ? 0.6 : 1)
@@ -234,11 +234,11 @@ struct FlyoverPanel: View {
         do {
             try await ShareService.saveVideoToPhotos(url)
             successCount += 1
-            showToast("Видео сохранено в Фото")
+            showToast(L("Видео сохранено в Фото"))
         } catch ShareService.SaveError.denied {
-            showToast("Нет доступа к Фото — разрешите в Настройках")
+            showToast(L("Нет доступа к Фото — разрешите в Настройках"))
         } catch {
-            showToast("Не удалось сохранить")
+            showToast(L("Не удалось сохранить"))
         }
     }
 

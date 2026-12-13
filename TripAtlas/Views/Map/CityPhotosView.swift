@@ -47,8 +47,8 @@ struct CityPhotosView: View {
                 }
 
                 if visits.isEmpty {
-                    ContentUnavailableView("Город убран", systemImage: "mappin.slash",
-                                           description: Text("В поездках больше нет фото из этого места."))
+                    ContentUnavailableView(L("Город убран"), systemImage: "mappin.slash",
+                                           description: Text(L("В поездках больше нет фото из этого места.")))
                 }
             }
             .padding(.vertical, 20)
@@ -60,7 +60,7 @@ struct CityPhotosView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Я здесь не был", systemImage: "mappin.slash", role: .destructive) {
+                    Button(L("Я здесь не был"), systemImage: "mappin.slash", role: .destructive) {
                         confirmRemove = true
                     }
                 } label: {
@@ -68,14 +68,14 @@ struct CityPhotosView: View {
                 }
             }
         }
-        .confirmationDialog("Убрать «\(zone.name)»?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Убрать из \(visits.count == 1 ? "поездки" : "всех поездок")", role: .destructive) {
+        .confirmationDialog(L("Убрать «%@»?", zone.name), isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button(visits.count == 1 ? L("Убрать из поездки") : L("Убрать из всех поездок"), role: .destructive) {
                 for visit in visits { visit.trip.removePlace(id: zone.id) }
                 try? context.save()
                 dismiss()
             }
         } message: {
-            Text("Город пропадёт с карты и из статистики. Сами фото останутся в поездках.")
+            Text(L("Город пропадёт с карты и из статистики. Сами фото останутся в поездках."))
         }
         .fullScreenCover(item: $viewer) { target in
             PhotoViewer(assetIDs: target.trip.assetIdentifiers, index: target.index, trip: target.trip)
@@ -100,8 +100,8 @@ struct CityPhotosView: View {
     private var subtitle: String {
         var parts: [String] = []
         if let code = zone.countryCode, let name = zone.countryName { parts.append("\(Geo.flag(for: code)) \(name)") }
-        parts.append(RU.photos(photoCount))
-        if visits.count > 1 { parts.append(RU.count(visits.count, "визит", "визита", "визитов")) }
+        parts.append(Plural.count(photoCount, .photo))
+        if visits.count > 1 { parts.append(Plural.count(visits.count, .visit)) }
         return parts.joined(separator: " · ")
     }
 
@@ -113,7 +113,7 @@ struct CityPhotosView: View {
                 Text(trip.title)
                     .font(Theme.title(22))
                     .lineLimit(1)
-                Text("\(dateText(place, trip)) · \(RU.photos(ids.count))")
+                Text("\(dateText(place, trip)) · \(Plural.count(ids.count, .photo))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

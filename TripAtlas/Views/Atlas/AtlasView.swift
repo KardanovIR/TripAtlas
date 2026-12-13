@@ -13,7 +13,7 @@ struct AtlasView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case countries, cities
         var id: Self { self }
-        var title: String { self == .countries ? "Страны" : "Города" }
+        var title: String { self == .countries ? L("Страны") : L("Города") }
     }
 
     enum Filter: String, CaseIterable, Identifiable {
@@ -21,9 +21,9 @@ struct AtlasView: View {
         var id: Self { self }
         var title: String {
             switch self {
-            case .all: "Все"
-            case .visited: "Был"
-            case .notVisited: "Не был"
+            case .all: L("Все")
+            case .visited: L("Был")
+            case .notVisited: L("Не был")
             }
         }
     }
@@ -55,7 +55,7 @@ struct AtlasView: View {
         let code: String
         let cities: [CityZone]
         var id: String { code }
-        var name: String { code.isEmpty ? "Без страны" : Geo.countryName(for: code) }
+        var name: String { code.isEmpty ? L("Без страны") : Geo.countryName(for: code) }
     }
 
     private func matches(_ text: String) -> Bool {
@@ -69,7 +69,7 @@ struct AtlasView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Picker("Раздел", selection: $tab.animation(.snappy)) {
+                    Picker(L("Раздел"), selection: $tab.animation(.snappy)) {
                         ForEach(Tab.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -86,7 +86,7 @@ struct AtlasView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(tab.title)
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $search, prompt: tab == .countries ? "Найти страну" : "Найти город")
+        .searchable(text: $search, prompt: tab == .countries ? L("Найти страну") : L("Найти город"))
     }
 
     // MARK: - Страны
@@ -174,8 +174,8 @@ struct AtlasView: View {
         let sections: [CitySection] = citySections(all)
 
         if all.isEmpty {
-            ContentUnavailableView("Городов пока нет", systemImage: "building.2",
-                                   description: Text("Создайте страницы поездок — города появятся здесь."))
+            ContentUnavailableView(L("Городов пока нет"), systemImage: "building.2",
+                                   description: Text(L("Создайте страницы поездок — города появятся здесь.")))
         } else {
             if search.isEmpty {
                 CitiesSummaryCard(cities: all.count, countries: countryCount(all))
@@ -248,7 +248,7 @@ struct AtlasView: View {
                 Label(section.continent.title, systemImage: section.continent.symbol)
                     .font(Theme.title(22))
                 Spacer()
-                Text("\(section.visited) из \(section.total)")
+                Text(L("%@ из %@", "\(section.visited)", "\(section.total)"))
                     .font(.subheadline.weight(.medium).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -294,7 +294,7 @@ struct AtlasView: View {
         let top: [CityZone] = Array(all.sorted { (a: CityZone, b: CityZone) -> Bool in a.photoCount > b.photoCount }.prefix(6))
         if top.count >= 3 {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Больше всего фото")
+                Text(L("Больше всего фото"))
                     .font(Theme.title(22))
                     .padding(.horizontal, 4)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -343,7 +343,7 @@ private struct WorldProgressCard: View {
                             Text("\(visited)")
                                 .font(Theme.number(36))
                                 .contentTransition(.numericText(value: Double(visited)))
-                            Text("из \(WorldCountries.total)")
+                            Text(L("из %@", "\(WorldCountries.total)"))
                                 .font(.caption.weight(.medium))
                                 .opacity(0.8)
                         }
@@ -352,11 +352,11 @@ private struct WorldProgressCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(fraction.formatted(.percent.precision(.fractionLength(0...1))))
                         .font(Theme.title(34))
-                    Text("стран мира")
+                    Text(L("стран мира"))
                         .font(.subheadline.weight(.medium))
                         .opacity(0.85)
                     if territories > 0 {
-                        Text("+ " + RU.count(territories, "территория", "территории", "территорий"))
+                        Text("+ " + Plural.count(territories, .territory))
                             .font(.caption)
                             .opacity(0.75)
                     }
@@ -423,9 +423,9 @@ private struct CitiesSummaryCard: View {
                 .font(Theme.number(64))
                 .contentTransition(.numericText(value: Double(cities)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(RU.word(cities, "город", "города", "городов"))
+                Text(Plural.word(cities, .city))
                     .font(Theme.title(26))
-                Text("в " + RU.count(countries, "стране", "странах", "странах"))
+                Text(L("в %@", Plural.count(countries, .countryIn)))
                     .font(.subheadline.weight(.medium))
                     .opacity(0.85)
             }
@@ -580,9 +580,9 @@ private struct CountryRow: View {
 
     private var subtitle: String {
         var parts: [String] = []
-        if cities > 0 { parts.append(RU.cities(cities)) }
-        parts.append(RU.trips(trips))
-        if !country.isSovereign { parts.append("территория") }
+        if cities > 0 { parts.append(Plural.count(cities, .city)) }
+        parts.append(Plural.count(trips, .trip))
+        if !country.isSovereign { parts.append(L("территория")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -625,9 +625,9 @@ struct CityRow: View {
     }
 
     private var subtitle: String {
-        var parts = [RU.photos(zone.photoCount)]
+        var parts = [Plural.count(zone.photoCount, .photo)]
         if zone.visits > 1 {
-            parts.insert(RU.count(zone.visits, "визит", "визита", "визитов"), at: 0)
+            parts.insert(Plural.count(zone.visits, .visit), at: 0)
         } else if let date = zone.firstVisit {
             parts.append(date.formatted(.dateTime.month(.wide).year()))
         }
@@ -648,7 +648,7 @@ private struct FavoriteCityCard: View {
                 Text(zone.name)
                     .font(.headline)
                     .lineLimit(1)
-                Text(RU.photos(zone.photoCount))
+                Text(Plural.count(zone.photoCount, .photo))
                     .font(.caption)
                     .opacity(0.85)
             }

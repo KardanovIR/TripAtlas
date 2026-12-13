@@ -20,25 +20,25 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Stepper("Радиус дома: \(Int(homeRadiusKm)) км", value: $homeRadiusKm, in: 20...500, step: 10)
-                    Stepper("Разрыв в поездке: \(Int(maxGapHours)) ч", value: $maxGapHours, in: 24...240, step: 12)
-                    Stepper("Минимум фото: \(minPhotos)", value: $minPhotos, in: 1...50)
+                    Stepper(L("Радиус дома: %@ км", "\(Int(homeRadiusKm))"), value: $homeRadiusKm, in: 20...500, step: 10)
+                    Stepper(L("Разрыв в поездке: %@ ч", "\(Int(maxGapHours))"), value: $maxGapHours, in: 24...240, step: 12)
+                    Stepper(L("Минимум фото: %@", "\(minPhotos)"), value: $minPhotos, in: 1...50)
                 } header: {
-                    Text("Распознавание поездок")
+                    Text(L("Распознавание поездок"))
                 } footer: {
-                    Text("Поездкой считаются фото, снятые дальше радиуса от дома. Если между фото прошло больше указанного разрыва — это разные поездки. Изменения применяются при следующем сканировании.")
+                    Text(L("Поездкой считаются фото, снятые дальше радиуса от дома. Если между фото прошло больше указанного разрыва — это разные поездки. Изменения применяются при следующем сканировании."))
                 }
 
                 Section {
-                    Toggle("Скрывать служебные фото", isOn: $hideUtility)
+                    Toggle(L("Скрывать служебные фото"), isOn: $hideUtility)
                 } header: {
-                    Text("Фото")
+                    Text(L("Фото"))
                 } footer: {
-                    Text("Чеки, документы, фото экранов и досок не попадают в поездки, карточки и видео. Распознаются на устройстве (Vision), скрытые фото можно вернуть на странице поездки. Скриншоты не учитываются никогда. Действует для новых поездок.")
+                    Text(L("Чеки, документы, фото экранов и досок не попадают в поездки, карточки и видео. Распознаются на устройстве (Vision), скрытые фото можно вернуть на странице поездки. Скриншоты не учитываются никогда. Действует для новых поездок."))
                 }
 
                 Section {
-                    Toggle("Границы городов", isOn: $useBoundaries)
+                    Toggle(L("Границы городов"), isOn: $useBoundaries)
                     if useBoundaries {
                         Button {
                             clearing = true
@@ -48,7 +48,7 @@ struct SettingsView: View {
                             }
                         } label: {
                             HStack {
-                                Text("Обновить границы")
+                                Text(L("Обновить границы"))
                                 Spacer()
                                 if clearing { ProgressView() }
                             }
@@ -56,42 +56,42 @@ struct SettingsView: View {
                         .disabled(clearing)
                     }
                 } header: {
-                    Text("Карта")
+                    Text(L("Карта"))
                 } footer: {
-                    Text("Настоящие границы городов загружаются с сервера TripAtlas (данные © участники OpenStreetMap) и сохраняются на устройстве. Для этого на сервер отправляются только координаты — средняя точка ваших фото в каждом городе. Если границу найти не удалось, город показывается пунктирным кругом.")
+                    Text(L("Настоящие границы городов загружаются с сервера TripAtlas (данные © участники OpenStreetMap) и сохраняются на устройстве. Для этого на сервер отправляются только координаты — средняя точка ваших фото в каждом городе. Если границу найти не удалось, город показывается пунктирным кругом."))
                 }
 
                 Section {
-                    Button("Вернуть скрытые (\(dismissed.count))") {
+                    Button(L("Вернуть скрытые (%@)", "\(dismissed.count)")) {
                         try? context.delete(model: DismissedSuggestion.self)
                         try? context.save()
                     }
                     .disabled(dismissed.isEmpty)
                 } footer: {
-                    Text("Скрытые и удалённые поездки снова начнут предлагаться.")
+                    Text(L("Скрытые и удалённые поездки снова начнут предлагаться."))
                 }
 
                 Section {
                     NavigationLink {
                         DiagnosticsView()
                     } label: {
-                        Label("Диагностика распознавания", systemImage: "stethoscope")
+                        Label(L("Диагностика распознавания"), systemImage: "stethoscope")
                     }
                 } footer: {
-                    Text("Если поездок нашлось меньше, чем было, — здесь видно почему. Отчёт можно отправить разработчику.")
+                    Text(L("Если поездок нашлось меньше, чем было, — здесь видно почему. Отчёт можно отправить разработчику."))
                 }
 
                 Section {
-                    Label("Фото анализируются только на устройстве. Для названий городов (Apple) и их границ (сервер TripAtlas на данных OpenStreetMap) отправляются лишь координаты.", systemImage: "lock.shield")
+                    Label(L("Фото анализируются только на устройстве. Для названий городов (Apple) и их границ (сервер TripAtlas на данных OpenStreetMap) отправляются лишь координаты."), systemImage: "lock.shield")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Настройки")
+            .navigationTitle(L("Настройки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
+                    Button(L("Готово")) { dismiss() }
                 }
             }
         }

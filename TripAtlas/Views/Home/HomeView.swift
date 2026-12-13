@@ -6,6 +6,7 @@ struct HomeView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TripImporter.self) private var importer
+    @Environment(AppSession.self) private var session
     @Environment(BoundaryStore.self) private var boundaryStore
     @AppStorage(SettingsKeys.cityBoundaries) private var useBoundaries = true
 
@@ -45,6 +46,7 @@ struct HomeView: View {
 
                         if !stats.countryCodes.isEmpty { countriesSection }
 
+                        if importer.isDemo { DemoBanner() }
                         if importer.accessLimited { limitedAccessBanner }
 
                         statusSection
@@ -88,25 +90,29 @@ struct HomeView: View {
             }
             .refreshable { await rescan() }
             .confirmationDialog(
-                "Убрать \(countryToRemove.map { Geo.flag(for: $0) + " " + Geo.countryName(for: $0) } ?? "")?",
+                L("Убрать %@?", countryToRemove.map { Geo.flag(for: $0) + " " + Geo.countryName(for: $0) } ?? ""),
                 isPresented: Binding(get: { countryToRemove != nil }, set: { if !$0 { countryToRemove = nil } }),
                 titleVisibility: .visible
             ) {
-                Button("Убрать из всех поездок", role: .destructive) {
+                Button(L("Убрать из всех поездок"), role: .destructive) {
                     if let code = countryToRemove {
                         withAnimation { importer.removeCountryEverywhere(code, trips: trips, in: context) }
                     }
                 }
             } message: {
-                Text("Например, если фото из самолёта определились в стране, где вы не были. Сами фото останутся в поездках.")
+                Text(L("Например, если фото из самолёта определились в стране, где вы не были. Сами фото останутся в поездках."))
             }
             .sheet(isPresented: $showSuggestions) { SuggestionsView() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $recapYear) { YearShareView(year: $0.id) }
             .task {
-                if importer.lastScan == nil { await rescan() }
+                // Доступ к фото запрашивается только после экрана приветствия.
+                if importer.lastScan == nil && session.onboardingDone { await rescan() }
                 // Поездки, созданные до фильтра служебных фото, проверяются в фоне.
                 await importer.cleanUpAll(trips, in: context)
+            }
+            .onChange(of: session.onboardingDone) { _, done in
+                if done { Task { await rescan() } }
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, let last = importer.lastScan else { return }
@@ -138,13 +144,13 @@ struct HomeView: View {
                                startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Мой атлас")
+                    Text(L("Мой атлас"))
                         .font(Theme.title(44))
                     Text(heroSubtitle)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                     if useBoundaries && !boundaryStore.polygons.isEmpty {
-                        Text("Границы городов © OpenStreetMap")
+                        Text(L("Границы городов © OpenStreetMap"))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -164,8 +170,8 @@ struct HomeView: View {
     }
 
     private var heroSubtitle: String {
-        if trips.isEmpty { return "Ваши путешествия появятся на этой карте" }
-        return [RU.countries(stats.countryCount), RU.cities(stats.cityCount), RU.photos(stats.photoCount)]
+        if trips.isEmpty { return L("Ваши путешествия появятся на этой карте") }
+        return [Plural.count(stats.countryCount, .country), Plural.count(stats.cityCount, .city), Plural.count(stats.photoCount, .photo)]
             .joined(separator: " · ")
     }
 
@@ -175,9 +181,9 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: AtlasRoute.countries) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Страны").font(Theme.title(26))
+                    Text(L("Страны")).font(Theme.title(26))
                     Spacer()
-                    Text("Все \(Image(systemName: "chevron.right"))")
+                    Text("\(L("Все")) \(Image(systemName: "chevron.right"))")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
@@ -191,7 +197,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(PressableButtonStyle())
                         .contextMenu {
-                            Button("Я не был в этой стране", systemImage: "flag.slash", role: .destructive) {
+                            Button(L("Я не был в этой стране"), systemImage: "flag.slash", role: .destructive) {
                                 countryToRemove = code
                             }
                         }
@@ -209,7 +215,7 @@ struct HomeView: View {
                     .font(Theme.number(34))
                     .foregroundStyle(Theme.sunset)
                 Spacer()
-                Text(RU.trips(trips.count))
+                Text(Plural.count(trips.count, .trip))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -229,12 +235,12 @@ struct HomeView: View {
     /// Доступ только к выбранным фото — самая частая причина «нашлось мало поездок».
     private var limitedAccessBanner: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Приложение видит не все фото", systemImage: "photo.badge.exclamationmark")
+            Label(L("Приложение видит не все фото"), systemImage: "photo.badge.exclamationmark")
                 .font(.headline)
-            Text("Вы разрешили доступ только к выбранным снимкам, поэтому найдены не все поездки. Откройте Фото → «Полный доступ».")
+            Text(L("Вы разрешили доступ только к выбранным снимкам, поэтому найдены не все поездки. Откройте Фото → «Полный доступ»."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Button("Открыть настройки") {
+            Button(L("Открыть настройки")) {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
@@ -252,7 +258,7 @@ struct HomeView: View {
         case .scanning:
             HStack(spacing: 12) {
                 ProgressView()
-                Text("Ищу поездки в фотографиях…").foregroundStyle(.secondary)
+                Text(L("Ищу поездки в фотографиях…")).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(18)
@@ -260,15 +266,19 @@ struct HomeView: View {
 
         case .denied:
             VStack(alignment: .leading, spacing: 10) {
-                Label("Нет доступа к фото", systemImage: "lock.fill").font(.headline)
-                Text("Разрешите доступ к медиатеке, чтобы приложение нашло ваши поездки.")
+                Label(L("Нет доступа к фото"), systemImage: "lock.fill").font(.headline)
+                Text(L("Разрешите доступ к медиатеке, чтобы приложение нашло ваши поездки."))
                     .font(.subheadline).foregroundStyle(.secondary)
-                Button("Открыть настройки") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
+                HStack {
+                    Button(L("Открыть настройки")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
                     }
+                    .buttonStyle(.borderedProminent)
+                    Button(L("Посмотреть на примере")) { session.startDemo() }
+                        .buttonStyle(.bordered)
                 }
-                .buttonStyle(.borderedProminent)
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -279,9 +289,9 @@ struct HomeView: View {
 
         case .ready where trips.isEmpty:
             ContentUnavailableView(
-                "Поездок пока нет",
+                L("Поездок пока нет"),
                 systemImage: "airplane.departure",
-                description: Text("В медиатеке не нашлось фото с геолокацией вдали от дома. Попробуйте изменить настройки распознавания.")
+                description: Text(L("В медиатеке не нашлось фото с геолокацией вдали от дома. Попробуйте изменить настройки распознавания."))
             )
 
         default:
@@ -325,21 +335,21 @@ private struct StatsPanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            item(stats.tripCount, RU.word(stats.tripCount, "поездка", "поездки", "поездок"))
+            item(stats.tripCount, Plural.word(stats.tripCount, .trip))
             divider
             NavigationLink(value: AtlasRoute.countries) {
-                item(stats.countryCount, RU.word(stats.countryCount, "страна", "страны", "стран"), tappable: true)
+                item(stats.countryCount, Plural.word(stats.countryCount, .country), tappable: true)
             }
             .buttonStyle(PressableButtonStyle())
             .matchedTransitionSource(id: "atlas-countries", in: transition)
             divider
             NavigationLink(value: AtlasRoute.cities) {
-                item(stats.cityCount, RU.word(stats.cityCount, "город", "города", "городов"), tappable: true)
+                item(stats.cityCount, Plural.word(stats.cityCount, .city), tappable: true)
             }
             .buttonStyle(PressableButtonStyle())
             .matchedTransitionSource(id: "atlas-cities", in: transition)
             divider
-            item(stats.dayCount, RU.word(stats.dayCount, "день", "дня", "дней") + " в пути")
+            item(stats.dayCount, L("%@ в пути", Plural.word(stats.dayCount, .day)))
         }
         .padding(.vertical, 18)
         .glass(cornerRadius: 26)
@@ -387,9 +397,9 @@ private struct SuggestionsBanner: View {
                     .frame(width: 48, height: 48)
                     .background(.white.opacity(0.22), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Новые поездки: \(count)")
+                    Text(L("Новые поездки: %@", "\(count)"))
                         .font(.headline)
-                    Text("Нашёл в ваших фото — посмотрите")
+                    Text(L("Нашёл в ваших фото — посмотрите"))
                         .font(.subheadline)
                         .opacity(0.85)
                 }

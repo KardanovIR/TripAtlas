@@ -13,7 +13,7 @@ struct SuggestionsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text("Я просмотрел ваши фото и нашёл поездки. Создайте для них страницы — с картой городов и фотографиями по дням.")
+                    Text(L("Я просмотрел ваши фото и нашёл поездки. Создайте для них страницы — с картой городов и фотографиями по дням."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
@@ -33,20 +33,20 @@ struct SuggestionsView: View {
             }
             .overlay {
                 if importer.candidates.isEmpty {
-                    ContentUnavailableView("Всё разобрано", systemImage: "checkmark.seal",
-                                           description: Text("Новые поездки появятся здесь после следующего сканирования."))
+                    ContentUnavailableView(L("Всё разобрано"), systemImage: "checkmark.seal",
+                                           description: Text(L("Новые поездки появятся здесь после следующего сканирования.")))
                 }
             }
-            .navigationTitle("Новые поездки")
+            .navigationTitle(L("Новые поездки"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") { dismiss() }
+                    Button(L("Готово")) { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     if creatingAll {
                         ProgressView()
                     } else {
-                        Button("Создать все") {
+                        Button(L("Создать все")) {
                             creatingAll = true
                             Task {
                                 await importer.createAll(in: context)
@@ -89,11 +89,11 @@ private struct CandidateCard: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(placeName.map { "\(flag) \($0)" } ?? "Определяю место…")
+                    Text(placeName.map { "\(flag) \($0)" } ?? L("Определяю место…"))
                         .font(Theme.title(22))
                         .lineLimit(1)
                         .redacted(reason: placeName == nil ? .placeholder : [])
-                    Text("\(dateText) · \(RU.days(candidate.dayCount)) · \(RU.photos(candidate.photos.count))")
+                    Text("\(dateText) · \(Plural.count(candidate.dayCount, .day)) · \(Plural.count(candidate.photos.count, .photo))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -104,10 +104,10 @@ private struct CandidateCard: View {
                             if isCreating {
                                 HStack(spacing: 8) {
                                     ProgressView().tint(.white)
-                                    Text("Определяю города…")
+                                    Text(L("Определяю города…"))
                                 }
                             } else {
-                                Label("Создать страницу", systemImage: "plus")
+                                Label(L("Создать страницу"), systemImage: "plus")
                             }
                         }
                         .font(.subheadline.weight(.semibold))
@@ -127,7 +127,7 @@ private struct CandidateCard: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isCreating)
-                    .accessibilityLabel("Скрыть")
+                    .accessibilityLabel(L("Скрыть"))
                 }
             }
             .padding(16)
@@ -138,7 +138,7 @@ private struct CandidateCard: View {
             let c = candidate.cover
             let place = await GeocodingService.shared.place(latitude: c.latitude, longitude: c.longitude)
             flag = place.countryCode.map(Geo.flag(for:)) ?? ""
-            placeName = place.displayName.isEmpty ? "Поездка" : place.displayName
+            placeName = place.displayName.isEmpty ? L("Поездка") : place.displayName
         }
     }
 

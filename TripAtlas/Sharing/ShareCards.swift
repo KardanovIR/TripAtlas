@@ -268,7 +268,7 @@ private struct CityTimeline: View {
                 }
             }
             if cities.count > 4 {
-                Text("и ещё \(cities.count - 3)")
+                Text(L("и ещё %@", "\(cities.count - 3)"))
                     .font(.system(size: 14, weight: .medium))
                     .opacity(0.6)
             }

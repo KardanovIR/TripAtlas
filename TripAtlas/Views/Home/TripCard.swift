@@ -48,8 +48,8 @@ struct TripCard: View {
     }
 
     private var subtitle: String {
-        var parts = [trip.dateRangeText, RU.days(trip.dayCount)]
-        if trip.cityKeys.count > 1 { parts.append(RU.cities(trip.cityKeys.count)) }
+        var parts = [trip.dateRangeText, Plural.count(trip.dayCount, .day)]
+        if trip.cityKeys.count > 1 { parts.append(Plural.count(trip.cityKeys.count, .city)) }
         return parts.joined(separator: " · ")
     }
 }

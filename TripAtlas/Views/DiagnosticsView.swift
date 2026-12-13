@@ -17,30 +17,30 @@ struct DiagnosticsView: View {
             if let report = latest {
                 Section {
                     ForEach(report.hints, id: \.self) { hint in
-                        Label(hint, systemImage: hint == "Явных проблем не видно." ? "checkmark.seal" : "exclamationmark.triangle")
+                        Label(hint, systemImage: hint == L("Явных проблем не видно.") ? "checkmark.seal" : "exclamationmark.triangle")
                             .font(.subheadline)
-                            .foregroundStyle(hint == "Явных проблем не видно." ? Color.green : Color.orange)
+                            .foregroundStyle(hint == L("Явных проблем не видно.") ? Color.green : Color.orange)
                     }
                 } header: {
-                    Text("Вероятные причины")
+                    Text(L("Вероятные причины"))
                 } footer: {
-                    Text("Последнее сканирование: \(report.date.formatted(date: .abbreviated, time: .shortened))")
+                    Text(L("Последнее сканирование: %@", report.date.formatted(date: .abbreviated, time: .shortened)))
                 }
 
-                Section("Медиатека") {
-                    row("Доступ к фото", report.accessTitle)
-                    row("Снимков", "\(report.library.total)")
-                    row("С геометкой", "\(report.library.withLocation)")
-                    row("Без геометки", "\(report.library.noLocation)")
-                    row("Скриншотов", "\(report.library.screenshots)")
+                Section(L("Медиатека")) {
+                    row(L("Доступ к фото"), report.accessTitle)
+                    row(L("Снимков"), "\(report.library.total)")
+                    row(L("С геометкой"), "\(report.library.withLocation)")
+                    row(L("Без геометки"), "\(report.library.noLocation)")
+                    row(L("Скриншотов"), "\(report.library.screenshots)")
                 }
 
-                Section("Итог") {
-                    row("Найдено поездок", "\(report.found)")
-                    row("Уже созданы", "\(report.skippedExisting)")
-                    row("Пересекаются с созданными", "\(report.skippedOverlap)")
-                    row("Скрыты", "\(report.skippedDismissed)")
-                    row("Предложено новых", "\(report.suggested)")
+                Section(L("Итог")) {
+                    row(L("Найдено поездок"), "\(report.found)")
+                    row(L("Уже созданы"), "\(report.skippedExisting)")
+                    row(L("Пересекаются с созданными"), "\(report.skippedOverlap)")
+                    row(L("Скрыты"), "\(report.skippedDismissed)")
+                    row(L("Предложено новых"), "\(report.suggested)")
                 }
 
                 Section {
@@ -48,26 +48,26 @@ struct DiagnosticsView: View {
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                 } header: {
-                    Text("Полный отчёт")
+                    Text(L("Полный отчёт"))
                 } footer: {
-                    Text("Без координат и фото: только числа, настройки и названия «домашних» городов.")
+                    Text(L("Без координат и фото: только числа, настройки и названия «домашних» городов."))
                 }
 
                 Section {
-                    ShareLink(item: report.text, subject: Text("TripAtlas — диагностика"),
-                              preview: SharePreview("Диагностика TripAtlas")) {
-                        Label("Отправить отчёт", systemImage: "square.and.arrow.up")
+                    ShareLink(item: report.text, subject: Text(L("TripAtlas — диагностика")),
+                              preview: SharePreview(L("Диагностика TripAtlas"))) {
+                        Label(L("Отправить отчёт"), systemImage: "square.and.arrow.up")
                     }
                     Button {
                         UIPasteboard.general.string = report.text
                         copied = true
                     } label: {
-                        Label(copied ? "Скопировано" : "Скопировать", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        Label(copied ? L("Скопировано") : L("Скопировать"), systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                 }
             } else {
-                ContentUnavailableView("Отчётов пока нет", systemImage: "stethoscope",
-                                       description: Text("Отчёт появится после сканирования медиатеки."))
+                ContentUnavailableView(L("Отчётов пока нет"), systemImage: "stethoscope",
+                                       description: Text(L("Отчёт появится после сканирования медиатеки.")))
             }
 
             Section {
@@ -79,18 +79,18 @@ struct DiagnosticsView: View {
                     }
                 } label: {
                     HStack {
-                        Label("Пересканировать с отчётом", systemImage: "arrow.clockwise")
+                        Label(L("Пересканировать с отчётом"), systemImage: "arrow.clockwise")
                         Spacer()
                         if importer.phase == .scanning { ProgressView() }
                     }
                 }
                 .disabled(importer.phase == .scanning)
             } footer: {
-                Text("Созданные поездки не меняются. Если найдутся новые, они появятся на главном экране в «Новых поездках».")
+                Text(L("Созданные поездки не меняются. Если найдутся новые, они появятся на главном экране в «Новых поездках»."))
             }
 
             if reports.count > 1 {
-                Section("Предыдущие сканирования") {
+                Section(L("Предыдущие сканирования")) {
                     ForEach(reports.dropFirst()) { report in
                         DisclosureGroup {
                             Text(report.text)
@@ -99,7 +99,7 @@ struct DiagnosticsView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(report.date.formatted(date: .abbreviated, time: .shortened))
-                                Text("снимков \(report.library.total) · найдено \(report.found)")
+                                Text(L("снимков %@ · найдено %@", "\(report.library.total)", "\(report.found)"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -108,7 +108,7 @@ struct DiagnosticsView: View {
                 }
             }
         }
-        .navigationTitle("Диагностика")
+        .navigationTitle(L("Диагностика"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reports = Diagnostics.reports() }
     }

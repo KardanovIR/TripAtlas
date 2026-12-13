@@ -5,7 +5,7 @@ struct ShareComposerView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case image, video
         var id: Self { self }
-        var title: String { self == .image ? "Картинка" : "Видео" }
+        var title: String { self == .image ? L("Картинка") : L("Видео") }
     }
 
     @State private var model: ShareComposerModel
@@ -63,10 +63,10 @@ struct ShareComposerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
+                    Button(L("Закрыть")) { dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
-                    Picker("Формат", selection: $mode.animation(.snappy)) {
+                    Picker(L("Формат"), selection: $mode.animation(.snappy)) {
                         ForEach(Mode.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -164,8 +164,8 @@ struct ShareComposerView: View {
 
     private var optionsRow: some View {
         HStack(spacing: 10) {
-            optionToggle("Даты", systemImage: "calendar", isOn: $model.options.showDates)
-            optionToggle("Цифры", systemImage: "number", isOn: $model.options.showStats)
+            optionToggle(L("Даты"), systemImage: "calendar", isOn: $model.options.showDates)
+            optionToggle(L("Цифры"), systemImage: "number", isOn: $model.options.showStats)
         }
     }
 
@@ -188,8 +188,8 @@ struct ShareComposerView: View {
         if model.template.photoSlots > 0 {
             VStack(alignment: .leading, spacing: 8) {
                 Text(model.template.photoSlots == 1
-                     ? "Обложка — нажмите на фото"
-                     : "Фото для коллажа — до \(ShareComposerModel.maxSelection)")
+                     ? L("Обложка — нажмите на фото")
+                     : L("Фото для коллажа — до %@", "\(ShareComposerModel.maxSelection)"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 20)
@@ -206,7 +206,7 @@ struct ShareComposerView: View {
             }
             .transition(.opacity)
         } else {
-            Text("Карта строится по границам городов из поездки")
+            Text(L("Карта строится по границам городов из поездки"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(height: 86)
@@ -254,7 +254,7 @@ struct ShareComposerView: View {
             } label: {
                 HStack(spacing: 10) {
                     if isWorking { ProgressView().tint(.white) } else { Image(systemName: "camera.aperture") }
-                    Text(ShareService.canShareToInstagram ? "В историю Instagram" : "Поделиться")
+                    Text(ShareService.canShareToInstagram ? L("В историю Instagram") : L("Поделиться"))
                 }
                 .font(.headline)
                 .foregroundStyle(.white)
@@ -267,10 +267,10 @@ struct ShareComposerView: View {
             .disabled(isWorking || model.isPreparing)
 
             HStack(spacing: 10) {
-                secondaryButton("Сохранить", systemImage: "square.and.arrow.down") {
+                secondaryButton(L("Сохранить"), systemImage: "square.and.arrow.down") {
                     Task { await save() }
                 }
-                secondaryButton("Ещё", systemImage: "square.and.arrow.up") {
+                secondaryButton(L("Ещё"), systemImage: "square.and.arrow.up") {
                     openActivity()
                 }
             }
@@ -311,7 +311,7 @@ struct ShareComposerView: View {
     }
 
     private func shareToStories() async {
-        guard let image = renderCurrent() else { return showToast("Не удалось создать картинку") }
+        guard let image = renderCurrent() else { return showToast(L("Не удалось создать картинку")) }
         isWorking = true
         defer { isWorking = false }
         if await ShareService.shareToInstagramStories(image) {
@@ -322,22 +322,22 @@ struct ShareComposerView: View {
     }
 
     private func save() async {
-        guard let image = renderCurrent() else { return showToast("Не удалось создать картинку") }
+        guard let image = renderCurrent() else { return showToast(L("Не удалось создать картинку")) }
         isWorking = true
         defer { isWorking = false }
         do {
             try await ShareService.saveToPhotos(image)
             successCount += 1
-            showToast("Сохранено в Фото")
+            showToast(L("Сохранено в Фото"))
         } catch ShareService.SaveError.denied {
-            showToast("Нет доступа к Фото — разрешите в Настройках")
+            showToast(L("Нет доступа к Фото — разрешите в Настройках"))
         } catch {
-            showToast("Не удалось сохранить")
+            showToast(L("Не удалось сохранить"))
         }
     }
 
     private func openActivity(image: UIImage? = nil) {
-        guard let image = image ?? renderCurrent() else { return showToast("Не удалось создать картинку") }
+        guard let image = image ?? renderCurrent() else { return showToast(L("Не удалось создать картинку")) }
         let file: Any = ShareService.temporaryFile(for: image, name: model.subject.shareTitle) ?? image
         activityItems = ActivityItems(items: [file, ShareService.caption(for: model.subject.shareTitle)])
     }

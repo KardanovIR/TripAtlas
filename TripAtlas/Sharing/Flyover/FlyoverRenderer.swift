@@ -410,7 +410,7 @@ final class FlyoverRenderer {
         // Подпись приложения.
         let brandAlpha = Ease.step(start + 0.5, start + 1.0, time)
         guard brandAlpha > 0 else { return }
-        let caption = "Сделано в \(ShareConfig.brandName)"
+        let caption = L("Сделано в %@", ShareConfig.brandName)
         let font = Fonts.system(38, .semibold)
         let width = (caption as NSString).size(withAttributes: [.font: font]).width
         let total = 72 + 18 + width

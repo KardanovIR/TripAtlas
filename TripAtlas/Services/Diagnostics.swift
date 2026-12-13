@@ -41,41 +41,41 @@ extension ScanReport {
         let lib = library
 
         if access == "limited" {
-            result.append("Доступ только к выбранным фото (\(lib.total) шт.) — поездки ищутся только среди них. Нужен полный доступ: Настройки → Путешествия → Фото → «Полный доступ».")
+            result.append(L("Доступ только к выбранным фото (%@ шт.) — поездки ищутся только среди них. Нужен полный доступ: Настройки → Путешествия → Фото → «Полный доступ».", "\(lib.total)"))
         }
         if lib.total > 0 {
             let share = Double(lib.withLocation) / Double(lib.total)
             if share < 0.3 {
-                result.append("Геометка есть только у \(Int(share * 100))% снимков. Проверьте Настройки → Конфиденциальность → Службы геолокации → Камера. Фото из мессенджеров и с других камер обычно без геометки.")
+                result.append(L("Геометка есть только у %@%% снимков. Проверьте Настройки → Конфиденциальность → Службы геолокации → Камера. Фото из мессенджеров и с других камер обычно без геометки.", "\(Int(share * 100))"))
             }
         } else {
-            result.append("Приложение не видит ни одного снимка.")
+            result.append(L("Приложение не видит ни одного снимка."))
         }
         if detection.homes.global == nil && lib.withLocation > 0 {
-            result.append("Не удалось определить дом.")
+            result.append(L("Не удалось определить дом."))
         }
         for (year, stats) in detection.years.sorted(by: { $0.key < $1.key }) where stats.samples >= 50 {
             let awayShare = Double(stats.away) / Double(stats.samples)
             if awayShare > 0.6 {
-                result.append("В \(year) году \(Int(awayShare * 100))% фото — «вдали от дома». Возможно, дом определился неверно (переезд, жизнь на два города).")
+                result.append(L("В %@ году %@%% фото — «вдали от дома». Возможно, дом определился неверно (переезд, жизнь на два города).", "\(year)", "\(Int(awayShare * 100))"))
             }
         }
         if detection.longTrips > 0 {
-            result.append("\(detection.longTrips) поездок длиннее 3 недель (самая длинная — \(detection.longestTripDays) дн.). Возможно, несколько поездок склеились, потому что между ними не было фото дома. Помогает уменьшить «Разрыв в поездке» в настройках.")
+            result.append(L("%@ поездок длиннее 3 недель (самая длинная — %@ дн.). Возможно, несколько поездок склеились, потому что между ними не было фото дома. Помогает уменьшить «Разрыв в поездке» в настройках.", "\(detection.longTrips)", "\(detection.longestTripDays)"))
         }
         let dropped = detection.years.values.reduce(0) { $0 + $1.droppedSmall }
         let trips = detection.years.values.reduce(0) { $0 + $1.trips }
         if dropped > max(3, trips) {
-            result.append("\(dropped) коротких выездов отброшено: в них меньше \(minPhotos) фото. Можно уменьшить «Минимум фото».")
+            result.append(L("%@ коротких выездов отброшено: в них меньше %@ фото. Можно уменьшить «Минимум фото».", "\(dropped)", "\(minPhotos)"))
         }
         if skippedOverlap > 0 {
-            result.append("\(skippedOverlap) найденных поездок пересекаются по датам с уже созданными и не предложены.")
+            result.append(L("%@ найденных поездок пересекаются по датам с уже созданными и не предложены.", "\(skippedOverlap)"))
         }
         if skippedDismissed > 0 {
-            result.append("\(skippedDismissed) поездок скрыты ранее («Вернуть скрытые» в настройках).")
+            result.append(L("%@ поездок скрыты ранее («Вернуть скрытые» в настройках).", "\(skippedDismissed)"))
         }
         if result.isEmpty {
-            result.append("Явных проблем не видно.")
+            result.append(L("Явных проблем не видно."))
         }
         return result
     }
@@ -86,40 +86,40 @@ extension ScanReport {
 extension ScanReport {
     var text: String {
         let df = DateFormatter()
-        df.locale = Locale(identifier: "ru_RU")
+        df.locale = .current
         df.dateFormat = "d MMM yyyy, HH:mm"
         let day = DateFormatter()
-        day.locale = Locale(identifier: "ru_RU")
+        day.locale = .current
         day.dateFormat = "d MMM yyyy"
 
         var lines: [String] = []
-        lines.append("TripAtlas — диагностика распознавания")
-        lines.append("\(df.string(from: date)) · \(String(format: "%.1f", duration)) с")
-        lines.append("Приложение \(appVersion) · \(device) · iOS \(system)")
+        lines.append(L("TripAtlas — диагностика распознавания"))
+        lines.append(L("%@ · %@ с", df.string(from: date), String(format: "%.1f", duration)))
+        lines.append(L("Приложение %@ · %@ · iOS %@", appVersion, device, system))
         lines.append("")
-        lines.append("ВЕРОЯТНЫЕ ПРИЧИНЫ")
+        lines.append(L("ВЕРОЯТНЫЕ ПРИЧИНЫ"))
         lines += hints.map { "• \($0)" }
         lines.append("")
-        lines.append("МЕДИАТЕКА")
-        lines.append("Доступ: \(accessTitle)")
-        lines.append("Снимков: \(library.total) (видео \(library.videos), скриншотов \(library.screenshots))")
-        lines.append("С геометкой: \(library.withLocation), без геометки: \(library.noLocation), с битой: \(library.invalidLocation)")
+        lines.append(L("МЕДИАТЕКА"))
+        lines.append(L("Доступ: %@", accessTitle))
+        lines.append(L("Снимков: %@ (видео %@, скриншотов %@)", "\(library.total)", "\(library.videos)", "\(library.screenshots)"))
+        lines.append(L("С геометкой: %@, без геометки: %@, с битой: %@", "\(library.withLocation)", "\(library.noLocation)", "\(library.invalidLocation)"))
         if let first = library.first, let last = library.last {
-            lines.append("Фото с геометкой: \(day.string(from: first)) — \(day.string(from: last))")
+            lines.append(L("Фото с геометкой: %@ — %@", day.string(from: first), day.string(from: last)))
         }
         lines.append("")
-        lines.append("НАСТРОЙКИ")
-        lines.append("Радиус дома \(Int(homeRadiusKm)) км · разрыв \(Int(maxGapHours)) ч · минимум \(minPhotos) фото")
+        lines.append(L("НАСТРОЙКИ"))
+        lines.append(L("Радиус дома %@ км · разрыв %@ ч · минимум %@ фото", "\(Int(homeRadiusKm))", "\(Int(maxGapHours))", "\(minPhotos)"))
         lines.append("")
-        lines.append("ДОМ")
+        lines.append(L("ДОМ"))
         if let global = detection.homes.global {
-            lines.append("Общий: \(homeCities["all"] ?? "?") (\(global.days) дн. со съёмкой)")
+            lines.append(L("Общий: %@ (%@ дн. со съёмкой)", homeCities["all"] ?? "?", "\(global.days)"))
         } else {
-            lines.append("Не определён")
+            lines.append(L("Не определён"))
         }
         lines.append("")
-        lines.append("ПО ГОДАМ")
-        lines.append("год | снимков | с геометкой | вдали | отрезков | поездок | мало фото | дом")
+        lines.append(L("ПО ГОДАМ"))
+        lines.append(L("год | снимков | с геометкой | вдали | отрезков | поездок | мало фото | дом"))
         let years = Set(library.byYear.keys).union(detection.years.keys).sorted(by: >)
         for year in years {
             let lib = library.byYear[year] ?? .init()
@@ -127,29 +127,30 @@ extension ScanReport {
             var home = "—"
             if let entry = detection.homes.byYear[year] {
                 let city = homeCities[String(year)] ?? "?"
-                home = entry.ownForYear ? "\(city) (\(entry.days) дн.)" : "общий (своих \(entry.days) дн.)"
+                home = entry.ownForYear ? L("%@ (%@ дн.)", city, "\(entry.days)") : L("общий (своих %@ дн.)", "\(entry.days)")
             }
-            lines.append("\(year == 0 ? "без даты" : String(year)) | \(lib.total) | \(lib.withLocation) | \(det.away) | \(det.segments) | \(det.trips) | \(det.droppedSmall) | \(home)")
+            let yearTitle = year == 0 ? L("без даты") : String(year)
+            lines.append("\(yearTitle) | \(lib.total) | \(lib.withLocation) | \(det.away) | \(det.segments) | \(det.trips) | \(det.droppedSmall) | \(home)")
         }
         lines.append("")
-        lines.append("РАЗБИЕНИЕ")
-        lines.append("Разрывов по времени: \(detection.splitsByGap) · возвращений домой: \(detection.splitsByReturn)")
-        lines.append("Самая длинная поездка: \(detection.longestTripDays) дн. · длиннее 3 недель: \(detection.longTrips)")
-        lines.append("Фото без дома: \(detection.samplesWithoutHome)")
+        lines.append(L("РАЗБИЕНИЕ"))
+        lines.append(L("Разрывов по времени: %@ · возвращений домой: %@", "\(detection.splitsByGap)", "\(detection.splitsByReturn)"))
+        lines.append(L("Самая длинная поездка: %@ дн. · длиннее 3 недель: %@", "\(detection.longestTripDays)", "\(detection.longTrips)"))
+        lines.append(L("Фото без дома: %@", "\(detection.samplesWithoutHome)"))
         lines.append("")
-        lines.append("ИТОГ")
-        lines.append("Найдено поездок: \(found) · уже создано: \(existingTrips)")
-        lines.append("Пропущено: уже созданы \(skippedExisting), пересекаются по датам \(skippedOverlap), скрыты \(skippedDismissed)")
-        lines.append("Предложено новых: \(suggested)")
+        lines.append(L("ИТОГ"))
+        lines.append(L("Найдено поездок: %@ · уже создано: %@", "\(found)", "\(existingTrips)"))
+        lines.append(L("Пропущено: уже созданы %@, пересекаются по датам %@, скрыты %@", "\(skippedExisting)", "\(skippedOverlap)", "\(skippedDismissed)"))
+        lines.append(L("Предложено новых: %@", "\(suggested)"))
         return lines.joined(separator: "\n")
     }
 
     var accessTitle: String {
         switch access {
-        case "full": "полный"
-        case "limited": "только выбранные фото ⚠️"
-        case "denied": "запрещён"
-        case "restricted": "ограничен системой"
+        case "full": L("полный")
+        case "limited": L("только выбранные фото ⚠️")
+        case "denied": L("запрещён")
+        case "restricted": L("ограничен системой")
         default: access
         }
     }

@@ -105,7 +105,7 @@ struct FlyoverCity {
 enum FlyoverPace: String, CaseIterable, Identifiable {
     case calm, dynamic
     var id: Self { self }
-    var title: String { self == .calm ? "Спокойно" : "Динамично" }
+    var title: String { self == .calm ? L("Спокойно") : L("Динамично") }
 }
 
 /// Хронометраж ролика и положение камеры в любой момент времени.

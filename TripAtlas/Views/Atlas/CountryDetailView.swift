@@ -33,7 +33,7 @@ struct CountryDetailView: View {
                         .card()
 
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionTitle(title: "Города", trailing: "\(zones.count)")
+                        SectionTitle(title: L("Города"), trailing: "\(zones.count)")
                         CardList(items: zones) { zone in
                             Button { openedZone = zone } label: { CityRow(zone: zone) }
                                 .buttonStyle(.plain)
@@ -43,7 +43,7 @@ struct CountryDetailView: View {
 
                 if !countryTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
-                        SectionTitle(title: "Поездки", trailing: "\(countryTrips.count)")
+                        SectionTitle(title: L("Поездки"), trailing: "\(countryTrips.count)")
                         ForEach(countryTrips) { trip in
                             NavigationLink(value: trip) { TripCard(trip: trip) }
                                 .buttonStyle(PressableButtonStyle())
@@ -52,8 +52,8 @@ struct CountryDetailView: View {
                 }
 
                 if zones.isEmpty && countryTrips.isEmpty {
-                    ContentUnavailableView("Здесь вы ещё не были", systemImage: "airplane",
-                                           description: Text("Когда в поездке появятся фото из этой страны, они будут здесь."))
+                    ContentUnavailableView(L("Здесь вы ещё не были"), systemImage: "airplane",
+                                           description: Text(L("Когда в поездке появятся фото из этой страны, они будут здесь.")))
                 }
             }
             .padding(.horizontal, 20)
@@ -76,10 +76,10 @@ struct CountryDetailView: View {
             Text(name)
                 .font(Theme.title(38))
             HStack(spacing: 0) {
-                stat(trips.count, RU.word(trips.count, "поездка", "поездки", "поездок"))
-                stat(zones.count, RU.word(zones.count, "город", "города", "городов"))
-                stat(days, RU.word(days, "день", "дня", "дней"))
-                stat(photos, "фото")
+                stat(trips.count, Plural.word(trips.count, .trip))
+                stat(zones.count, Plural.word(zones.count, .city))
+                stat(days, Plural.word(days, .day))
+                stat(photos, L("фото"))
             }
             .padding(.vertical, 14)
             .background(Color(.secondarySystemGroupedBackground),

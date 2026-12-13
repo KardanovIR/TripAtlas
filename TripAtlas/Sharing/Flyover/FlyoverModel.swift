@@ -79,7 +79,7 @@ final class FlyoverModel {
         }
         let cities = await FlyoverPreparation.stops(for: subject, home: home)
         guard !cities.isEmpty else {
-            state = .failed("Нет городов — нечего показать на карте")
+            state = .failed(L("Нет городов — нечего показать на карте"))
             return
         }
         let script = FlyoverScript(cities: cities, pace: pace)
@@ -108,7 +108,7 @@ final class FlyoverModel {
             builtWith = (pace, showPhotos, showHome)
             state = .ready(url)
         } catch {
-            if !Task.isCancelled { state = .failed("Не удалось собрать видео") }
+            if !Task.isCancelled { state = .failed(L("Не удалось собрать видео")) }
         }
     }
 

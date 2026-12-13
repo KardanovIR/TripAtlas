@@ -108,6 +108,8 @@ final class ImageLoader {
     }
 
     func image(for id: String, targetSize: CGSize, contentMode: PHImageContentMode = .aspectFill) async -> UIImage? {
+        // Демо-режим: иллюстрации из каталога ресурсов вместо фото пользователя.
+        if let name = DemoData.imageName(for: id) { return UIImage(named: name) }
         guard let asset = asset(for: id) else { return nil }
 
         let options = PHImageRequestOptions()

@@ -76,10 +76,12 @@ final class ZoneBuilderTests: XCTestCase {
     }
 
     func testRussianPlural() {
-        XCTAssertEqual(RU.cities(1), "1 город")
-        XCTAssertEqual(RU.cities(3), "3 города")
-        XCTAssertEqual(RU.cities(11), "11 городов")
-        XCTAssertEqual(RU.cities(22), "22 города")
-        XCTAssertEqual(RU.days(25), "25 дней")
+        XCTAssertEqual(Plural.count(1, .city, language: "ru"), "1 город")
+        XCTAssertEqual(Plural.count(3, .city, language: "ru"), "3 города")
+        XCTAssertEqual(Plural.count(11, .city, language: "ru"), "11 городов")
+        XCTAssertEqual(Plural.count(22, .city, language: "ru"), "22 города")
+        XCTAssertEqual(Plural.count(1, .city, language: "en"), "1 city")
+        XCTAssertEqual(Plural.count(5, .city, language: "es"), "5 ciudades")
+        XCTAssertEqual(Plural.count(25, .day, language: "ru"), "25 дней")
     }
 }
