@@ -29,6 +29,18 @@ final class TripDetectorTests: XCTestCase {
         XCTAssertEqual(trips.first?.id, "paris-0")
     }
 
+    func testManualHomeOverridesDetected() {
+        // По фото дом — Москва, но пользователь указал Париж: Москва становится поездкой, Париж — нет.
+        var photos = homeDays(0...19)
+        photos += (0..<10).map { sample("paris-\($0)", paris, dayOffset: 20 + Double($0) * 0.4, jitter: Double($0) * 0.002) }
+
+        var config = TripDetector.Config()
+        config.manualHome = Coordinate(latitude: paris.0, longitude: paris.1)
+        let (trips, report) = TripDetector(config: config).detectWithReport(photos)
+        XCTAssertEqual(trips.map(\.id), ["home-0"])
+        XCTAssertEqual(report.homes.manual, true)
+    }
+
     func testSplitsTripsSeparatedByHome() {
         var photos = homeDays(0...19)
         photos += (0..<6).map { sample("paris-\($0)", paris, dayOffset: 20 + Double($0) * 0.3) }

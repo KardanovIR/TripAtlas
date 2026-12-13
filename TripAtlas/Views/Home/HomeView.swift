@@ -15,6 +15,7 @@ struct HomeView: View {
 
     @State private var showSuggestions = false
     @State private var showSettings = false
+    @State private var homeBeforeSettings: ManualHome?
     @State private var recapYear: RecapYear?
     @State private var countryToRemove: String?
     @State private var heroPosition: MapCameraPosition = .automatic
@@ -64,7 +65,10 @@ struct HomeView: View {
             .background(Color(.systemBackground))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+                    Button {
+                        homeBeforeSettings = HomeStore.manual
+                        showSettings = true
+                    } label: { Image(systemName: "slider.horizontal.3") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { Task { await rescan() } } label: { Image(systemName: "arrow.clockwise") }
@@ -103,7 +107,10 @@ struct HomeView: View {
                 Text(L("Например, если фото из самолёта определились в стране, где вы не были. Сами фото останутся в поездках."))
             }
             .sheet(isPresented: $showSuggestions) { SuggestionsView() }
-            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showSettings, onDismiss: {
+                // Дом поменяли — сразу ищем поездки заново.
+                if HomeStore.manual != homeBeforeSettings { Task { await rescan() } }
+            }) { SettingsView() }
             .fullScreenCover(item: $recapYear) { YearShareView(year: $0.id) }
             .task {
                 // Доступ к фото запрашивается только после экрана приветствия.

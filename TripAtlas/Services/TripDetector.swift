@@ -38,12 +38,15 @@ struct TripDetector: Sendable {
         var minPhotos: Int = 5
         var homeCellDegrees: Double = 0.05
         var minHomeDaysPerYear: Int = 15
+        /// Дом, указанный вручную: заменяет автоматический для всех лет.
+        var manualHome: Coordinate?
 
         static func fromDefaults(_ d: UserDefaults = .standard) -> Config {
             var c = Config()
             if d.object(forKey: SettingsKeys.homeRadiusKm) != nil { c.homeRadiusKm = d.double(forKey: SettingsKeys.homeRadiusKm) }
             if d.object(forKey: SettingsKeys.maxGapHours) != nil { c.maxGapHours = d.double(forKey: SettingsKeys.maxGapHours) }
             if d.object(forKey: SettingsKeys.minPhotos) != nil { c.minPhotos = d.integer(forKey: SettingsKeys.minPhotos) }
+            c.manualHome = HomeStore.manual?.coordinate
             return c
         }
     }
@@ -198,6 +201,8 @@ struct HomeResolver {
         }
         var global: Entry?
         var byYear: [Int: Entry] = [:]
+        /// Дом указан вручную в настройках.
+        var manual: Bool?
     }
 
     private var byYear: [Int: Coordinate] = [:]
@@ -214,6 +219,12 @@ struct HomeResolver {
     }
 
     init(samples: [PhotoSample], config: TripDetector.Config) {
+        if let manual = config.manualHome {
+            global = manual
+            info.global = .init(days: 0, coordinate: manual, ownForYear: false)
+            info.manual = true
+            return
+        }
         if let g = Self.homeWithDays(in: samples, cell: config.homeCellDegrees, minDays: 1) {
             global = g.0
             info.global = .init(days: g.1, coordinate: g.0, ownForYear: false)

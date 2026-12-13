@@ -54,6 +54,12 @@ extension ScanReport {
         if detection.homes.global == nil && lib.withLocation > 0 {
             result.append(L("Не удалось определить дом."))
         }
+        let suspiciousHome = detection.years.values.contains {
+            $0.samples >= 50 && Double($0.away) / Double($0.samples) > 0.6
+        }
+        if detection.homes.manual != true && (suspiciousHome || detection.homes.global == nil) && lib.withLocation > 0 {
+            result.append(L("Дом можно указать вручную: Настройки → Дом."))
+        }
         for (year, stats) in detection.years.sorted(by: { $0.key < $1.key }) where stats.samples >= 50 {
             let awayShare = Double(stats.away) / Double(stats.samples)
             if awayShare > 0.6 {
@@ -112,7 +118,9 @@ extension ScanReport {
         lines.append(L("Радиус дома %@ км · разрыв %@ ч · минимум %@ фото", "\(Int(homeRadiusKm))", "\(Int(maxGapHours))", "\(minPhotos)"))
         lines.append("")
         lines.append(L("ДОМ"))
-        if let global = detection.homes.global {
+        if detection.homes.manual == true {
+            lines.append(L("Указан вручную: %@", homeCities["all"] ?? "?"))
+        } else if let global = detection.homes.global {
             lines.append(L("Общий: %@ (%@ дн. со съёмкой)", homeCities["all"] ?? "?", "\(global.days)"))
         } else {
             lines.append(L("Не определён"))

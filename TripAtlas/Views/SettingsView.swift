@@ -13,12 +13,23 @@ struct SettingsView: View {
 
     @Environment(BoundaryStore.self) private var boundaryStore
     @State private var clearing = false
+    @State private var manualHome: ManualHome?
 
     @Query private var dismissed: [DismissedSuggestion]
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        HomePickerView()
+                    } label: {
+                        LabeledContent(L("Дом"), value: manualHome?.name ?? L("Автоматически"))
+                    }
+                } footer: {
+                    Text(L("Обычно дом определяется по месту, где снято больше всего дней. Укажите его вручную, если распознавание ошиблось. Ручной дом действует для всех лет."))
+                }
+
                 Section {
                     Stepper(L("Радиус дома: %@ км", "\(Int(homeRadiusKm))"), value: $homeRadiusKm, in: 20...500, step: 10)
                     Stepper(L("Разрыв в поездке: %@ ч", "\(Int(maxGapHours))"), value: $maxGapHours, in: 24...240, step: 12)
@@ -87,6 +98,8 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // Срабатывает и при возврате с экрана выбора дома.
+            .onAppear { manualHome = HomeStore.manual }
             .navigationTitle(L("Настройки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
