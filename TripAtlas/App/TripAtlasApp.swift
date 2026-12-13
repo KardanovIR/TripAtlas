@@ -23,6 +23,7 @@ struct TripAtlasApp: App {
                     HomeView()
                         .environment(demoImporter)
                         .modelContainer(DemoData.container)
+                        .safeAreaInset(edge: .bottom) { DemoExitBar() }
                 } else {
                     HomeView()
                         .environment(importer)

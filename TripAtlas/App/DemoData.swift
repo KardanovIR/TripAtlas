@@ -134,5 +134,13 @@ final class AppSession {
     }
 
     func startDemo() { isDemo = true }
-    func exitDemo() { isDemo = false }
+
+    /// Выход из демо всегда возвращает на экран приветствия: оттуда пользователь
+    /// осознанно даёт доступ к фото (или снова смотрит пример). Если доступ уже был,
+    /// кнопка «Разрешить доступ» сразу пропустит дальше.
+    func exitDemo() {
+        onboardingDone = false
+        UserDefaults.standard.set(false, forKey: Self.onboardingKey)
+        isDemo = false
+    }
 }

@@ -118,7 +118,7 @@ struct DemoBanner: View {
                     .opacity(0.9)
             }
             Spacer(minLength: 8)
-            Button(L("Мои поездки")) { session.exitDemo() }
+            Button(L("Выйти")) { session.exitDemo() }
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.rose)
                 .padding(.horizontal, 14)
@@ -129,5 +129,38 @@ struct DemoBanner: View {
         .padding(16)
         .background { SunsetBackground() }
         .card(cornerRadius: 22)
+    }
+}
+
+/// Плашка поверх всех экранов демо-режима: всегда видна и ведёт обратно на приветствие.
+struct DemoExitBar: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(Theme.rose)
+            Text(L("Демо-режим"))
+                .font(.subheadline.weight(.semibold))
+            Spacer(minLength: 8)
+            Button {
+                withAnimation(.snappy) { session.exitDemo() }
+            } label: {
+                Label(L("Выйти"), systemImage: "xmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Theme.rose, in: Capsule())
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .glassCapsule()
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
     }
 }
