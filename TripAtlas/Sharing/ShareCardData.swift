@@ -74,9 +74,9 @@ enum ShareConfig {
     /// кнопка Instagram открывает обычное меню «Поделиться».
     static let facebookAppID = ""
 
-    /// Ссылка на приложение для подписи к публикации. Пока приложения нет в App Store,
-    /// можно подставить ссылку TestFlight.
-    static let appLink: String? = nil
+    /// Ссылка на приложение для подписи к публикации (без кода страны —
+    /// App Store сам откроет витрину нужной страны).
+    static let appLink: String? = "https://apps.apple.com/app/id6838631019"
 
     static let brandName = "TripAtlas"
 }

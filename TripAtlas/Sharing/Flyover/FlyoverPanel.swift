@@ -26,6 +26,7 @@ struct FlyoverPanel: View {
             .presentationDetents([.medium, .large])
         }
         .sensoryFeedback(.success, trigger: successCount)
+        .onChange(of: successCount) { ReviewPrompter.didShareSomething() }
         .task {
             if model.state == .idle { model.build() }
         }

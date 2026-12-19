@@ -86,6 +86,7 @@ struct ShareComposerView: View {
                 .presentationDetents([.medium, .large])
             }
             .sensoryFeedback(.success, trigger: successCount)
+            .onChange(of: successCount) { ReviewPrompter.didShareSomething() }
             .task { await model.prepare() }
             .onChange(of: selectedTemplate) { _, new in
                 if let new { model.template = new }

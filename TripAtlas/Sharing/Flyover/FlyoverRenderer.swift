@@ -425,6 +425,8 @@ final class FlyoverRenderer {
             UIGraphicsGetCurrentContext()?.restoreGState()
         }
         text(caption, font: font, alpha: brandAlpha, at: CGPoint(x: left + 90, y: top + 14), maxWidth: width + 10)
+        text(L("Бесплатно в App Store"), font: Fonts.system(28, .medium), alpha: brandAlpha * 0.7,
+             at: CGPoint(x: W / 2, y: top + 92), align: .center, maxWidth: 940, shadow: false)
     }
 
     // MARK: - Текст
