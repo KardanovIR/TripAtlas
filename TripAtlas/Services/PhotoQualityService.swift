@@ -18,6 +18,7 @@ actor PhotoQualityService {
 
     private var cache: [String: PhotoAssessment] = [:]
     private var isDirty = false
+    private var pauses = 0
 
     private let cacheURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -32,6 +33,11 @@ actor PhotoQualityService {
         }
     }
 
+    /// Приостанавливает анализ, пока идёт более важная работа (сборка видео).
+    /// На каждый `pause` нужен свой `resume`.
+    func pause() { pauses += 1 }
+    func resume() { pauses = max(0, pauses - 1) }
+
     /// Оценки для фото. Фото, которые не удалось проанализировать, в результат не попадают.
     func assess(_ ids: [String], progress: (@Sendable (Double) -> Void)? = nil) async -> [String: PhotoAssessment] {
         var result: [String: PhotoAssessment] = [:]
@@ -41,6 +47,9 @@ actor PhotoQualityService {
         var done = 0
         // По 4 фото параллельно: Vision и загрузка превью хорошо распараллеливаются.
         for chunk in stride(from: 0, to: todo.count, by: 4).map({ Array(todo[$0..<min($0 + 4, todo.count)]) }) {
+            while pauses > 0 && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
             let assessed = await withTaskGroup(of: (String, PhotoAssessment?).self) { group in
                 for id in chunk {
                     group.addTask { (id, await Self.analyze(id)) }

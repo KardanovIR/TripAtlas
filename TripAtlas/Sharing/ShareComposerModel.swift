@@ -21,6 +21,7 @@ final class ShareComposerModel {
     private(set) var isPreparing = true
 
     static let maxSelection = 5
+    private var didPrepare = false
 
     init(subject: ShareSubject) {
         self.subject = subject
@@ -73,7 +74,10 @@ final class ShareComposerModel {
 
     // MARK: - Загрузка
 
+    /// Картинки нужны только карточкам: в режиме видео их не загружаем.
     func prepare() async {
+        guard !didPrepare else { return }
+        didPrepare = true
         isPreparing = true
         async let photos: Void = loadSelectedPhotos()
         async let map: Void = loadMapAndSilhouettes()

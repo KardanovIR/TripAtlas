@@ -75,6 +75,7 @@ struct ShareComposerView: View {
             }
             .onChange(of: mode, initial: true) { _, new in
                 if new == .video, flyover == nil { flyover = FlyoverModel(subject: model.subject) }
+                if new == .image { Task { await model.prepare() } }
                 onModeChange(new)
             }
             .onDisappear { flyover?.cancel() }
@@ -87,7 +88,6 @@ struct ShareComposerView: View {
             }
             .sensoryFeedback(.success, trigger: successCount)
             .onChange(of: successCount) { ReviewPrompter.didShareSomething() }
-            .task { await model.prepare() }
             .onChange(of: selectedTemplate) { _, new in
                 if let new { model.template = new }
             }

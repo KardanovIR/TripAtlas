@@ -127,4 +127,48 @@ final class ImageLoader {
             }
         }
     }
+
+    /// То же, но не дольше `timeout`: если оригинал ещё качается из iCloud,
+    /// возвращает лучшее, что уже есть на телефоне.
+    func quickImage(for id: String, targetSize: CGSize, timeout: TimeInterval) async -> UIImage? {
+        if let name = DemoData.imageName(for: id) { return UIImage(named: name) }
+        guard let asset = asset(for: id) else { return nil }
+
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .opportunistic   // сначала превью, потом чёткое фото
+        options.resizeMode = .fast
+        options.isNetworkAccessAllowed = true
+
+        return await withCheckedContinuation { continuation in
+            let pending = PendingImage(continuation)
+            // PhotoKit отвечает на главном потоке, там же и таймер — гонок нет.
+            DispatchQueue.main.async { [manager] in
+                let request = manager.requestImage(for: asset, targetSize: targetSize,
+                                                   contentMode: .aspectFill, options: options) { image, info in
+                    if let image { pending.best = image }
+                    let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                    if !degraded { pending.finish() }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                    guard !pending.isFinished else { return }
+                    pending.finish()
+                    manager.cancelImageRequest(request)
+                }
+            }
+        }
+    }
+
+    private final class PendingImage: @unchecked Sendable {
+        var best: UIImage?
+        private(set) var isFinished = false
+        private let continuation: CheckedContinuation<UIImage?, Never>
+
+        init(_ continuation: CheckedContinuation<UIImage?, Never>) { self.continuation = continuation }
+
+        func finish() {
+            guard !isFinished else { return }
+            isFinished = true
+            continuation.resume(returning: best)
+        }
+    }
 }
