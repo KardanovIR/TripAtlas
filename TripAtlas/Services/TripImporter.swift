@@ -16,6 +16,19 @@ final class TripImporter {
     private(set) var phase: Phase = .idle
     private(set) var candidates: [TripDetector.Candidate] = []
     private(set) var creatingIDs: Set<String> = []
+    /// Поездки в очереди на создание, включая те, что создаются сейчас.
+    private var queuedIDs: Set<String> = []
+    /// Прогресс текущей очереди: «3 из 14». Обнуляется, когда очередь опустела.
+    private(set) var creationTotal = 0
+    private(set) var creationDone = 0
+    /// Запущено «Создать все». Хранится здесь, а не в окне: окно можно закрыть и открыть снова.
+    private(set) var isCreatingAll = false
+    /// Созданные за этот запуск: сканирование, начатое до создания, не предложит их повторно.
+    private var createdIDs: Set<String> = []
+
+    var isCreating: Bool { creationTotal > 0 }
+    /// Номер поездки, которая создаётся сейчас.
+    var creationCurrent: Int { min(creationDone + 1, creationTotal) }
     /// Поездки, в которых сейчас ищутся служебные фото.
     private(set) var cleaningIDs: Set<String> = []
     private(set) var lastScan: Date?
@@ -78,7 +91,7 @@ final class TripImporter {
         for candidate in found {
             if dismissed.contains(candidate.id) {
                 report.skippedDismissed += 1
-            } else if existingSignatures.contains(candidate.id) {
+            } else if existingSignatures.contains(candidate.id) || createdIDs.contains(candidate.id) {
                 report.skippedExisting += 1
             } else if existingRanges.contains(where: { candidate.start <= $0.1 && candidate.end >= $0.0 }) {
                 report.skippedOverlap += 1
@@ -133,9 +146,15 @@ final class TripImporter {
     // MARK: - Действия с предложениями
 
     func createTrip(from candidate: TripDetector.Candidate, in context: ModelContext) async {
-        guard !creatingIDs.contains(candidate.id) else { return }
+        // Поездку могли уже создать или скрыть, пока она ждала очереди.
+        guard !creatingIDs.contains(candidate.id),
+              candidates.contains(where: { $0.id == candidate.id }) else { return }
+        enqueue(candidate.id)
         creatingIDs.insert(candidate.id)
-        defer { creatingIDs.remove(candidate.id) }
+        defer {
+            creatingIDs.remove(candidate.id)
+            finish(candidate.id)
+        }
 
         // 1. Геокодируем опорные точки (не ближе 10 км друг к другу).
         let anchors = TripDetector.placeAnchors(candidate.photos, minSpacingKm: 10, limit: 30)
@@ -163,14 +182,36 @@ final class TripImporter {
         )
         context.insert(trip)
         try? context.save()
+        createdIDs.insert(candidate.id)
         candidates.removeAll { $0.id == candidate.id }
         BoundaryStore.prefetch(places)
         Task { await cleanUp(trip, in: context) }
     }
 
     func createAll(in context: ModelContext) async {
-        for candidate in candidates {
+        guard !isCreatingAll else { return }
+        isCreatingAll = true
+        defer { isCreatingAll = false }
+
+        let batch = candidates
+        for candidate in batch { enqueue(candidate.id) }
+        for candidate in batch where !creatingIDs.contains(candidate.id) {
             await createTrip(from: candidate, in: context)
+            finish(candidate.id)
+        }
+    }
+
+    private func enqueue(_ id: String) {
+        if queuedIDs.insert(id).inserted { creationTotal += 1 }
+    }
+
+    /// Повторный вызов для той же поездки ничего не меняет.
+    private func finish(_ id: String) {
+        guard queuedIDs.remove(id) != nil else { return }
+        creationDone += 1
+        if queuedIDs.isEmpty {
+            creationTotal = 0
+            creationDone = 0
         }
     }
 
@@ -178,6 +219,7 @@ final class TripImporter {
         context.insert(DismissedSuggestion(signature: candidate.id))
         try? context.save()
         candidates.removeAll { $0.id == candidate.id }
+        finish(candidate.id)
     }
 
     /// Для поездок из прошлой версии: раскладывает фото по городам, если это ещё не сделано.
@@ -241,6 +283,7 @@ final class TripImporter {
     /// Удаляет поездку и запоминает её подпись, чтобы она не предлагалась снова.
     func delete(_ trip: Trip, in context: ModelContext) {
         context.insert(DismissedSuggestion(signature: trip.signature))
+        createdIDs.remove(trip.signature)
         context.delete(trip)
         try? context.save()
     }

@@ -41,7 +41,7 @@ struct AtlasView: View {
     // MARK: - Данные
 
     private var visitedCodes: Set<String> { Set(trips.flatMap(\.countryCodes)) }
-    private var zones: [CityZone] { CityZone.aggregate(trips) }
+    private var zones: [CityZone] { CityZone.cities(trips) }
 
     private struct CountrySection: Identifiable {
         let continent: Continent
@@ -178,7 +178,7 @@ struct AtlasView: View {
                                    description: Text(L("Создайте страницы поездок — города появятся здесь.")))
         } else {
             if search.isEmpty {
-                CitiesSummaryCard(cities: all.count, countries: countryCount(all))
+                CitiesSummaryCard(cities: all.count, countries: visitedCodes.count)
                 favorites(all)
             }
 
@@ -212,10 +212,6 @@ struct AtlasView: View {
             return a.name.compare(b.name, locale: .current) == .orderedAscending
         }
         return result
-    }
-
-    private func countryCount(_ zones: [CityZone]) -> Int {
-        Set(zones.compactMap { (zone: CityZone) -> String? in zone.countryCode }).count
     }
 
     private func citySectionView(_ section: CitySection) -> some View {

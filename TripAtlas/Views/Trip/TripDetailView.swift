@@ -205,7 +205,7 @@ struct TripDetailView: View {
 
     private var mapSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: L("Где я был"), trailing: Plural.count(zones.count, .city))
+            SectionTitle(title: L("Где я был"), trailing: Plural.count(trip.cityKeys.count, .city))
 
             ZoneMap(zones: zones, position: $mapPosition,
                     onSelect: { openedZone = $0 }, labelDistance: 1_500_000)

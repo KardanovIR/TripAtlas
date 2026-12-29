@@ -45,6 +45,22 @@ final class ZoneBuilderTests: XCTestCase {
         XCTAssertEqual(zones[0].photoCount, 20)
     }
 
+    /// Точки без города (море, трасса) остаются на карте, но в число городов не входят.
+    func testCityCountMatchesAtlas() {
+        func trip(_ sig: String, _ places: [Place]) -> Trip {
+            Trip(signature: sig, title: sig, startDate: base, endDate: base, assetIdentifiers: [],
+                 assetDates: [], coverAssetIdentifier: nil, route: [], places: places)
+        }
+        let sea1 = Place(city: nil, country: "Италия", countryCode: "IT", latitude: 40.1, longitude: 12.0)
+        let sea2 = Place(city: nil, country: "Италия", countryCode: "IT", latitude: 39.2, longitude: 11.0)
+        let trips = [trip("a", [place("Рим", 41.9, 12.49), sea1]),
+                     trip("b", [place("Рим", 41.9, 12.49), sea2])]
+
+        XCTAssertEqual(CityZone.aggregate(trips).count, 3)
+        XCTAssertEqual(CityZone.cities(trips).map(\.name), ["Рим"])
+        XCTAssertEqual(CityZone.cities(trips).count, TravelStats(trips: trips).cityCount)
+    }
+
     func testDetectsInFlightPhotos() {
         // Москва → (2 фото из самолёта над Польшей) → Париж; полёт ~4 ч, ~2500 км.
         let photos = [

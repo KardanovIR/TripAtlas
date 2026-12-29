@@ -33,6 +33,8 @@ final class FlyoverModel {
 
     private var task: Task<Void, Never>?
     private var exportTask: Task<Void, Error>?
+    /// Сколько роликов собирается сейчас: пока хоть один — экран не гаснет.
+    private static var activeBuilds = 0
 
     init(subject: ShareSubject) {
         self.subject = subject
@@ -73,6 +75,17 @@ final class FlyoverModel {
         state = .preparing(0)
         preview = nil
 
+        // Экран погаснет — iOS остановит приложение вместе со сборкой.
+        Self.activeBuilds += 1
+        UIApplication.shared.isIdleTimerDisabled = true
+        // Оценка сотен фото новых поездок идёт в фоне и отбирает процессор — пусть подождёт.
+        await PhotoQualityService.shared.pause()
+        defer {
+            Self.activeBuilds -= 1
+            UIApplication.shared.isIdleTimerDisabled = Self.activeBuilds > 0
+            Task { await PhotoQualityService.shared.resume() }
+        }
+
         var home: Coordinate?
         if case .year(let year) = subject.kind, showHome {
             home = await HomeStore.resolve(year: year)
@@ -85,13 +98,15 @@ final class FlyoverModel {
         let script = FlyoverScript(cities: cities, pace: pace)
         duration = script.duration
 
-        let assets = await FlyoverPreparation.assets(for: script, loadPhotos: showPhotos) { [weak self] fraction in
+        let quality = FlyoverQuality.current
+        let assets = await FlyoverPreparation.assets(for: script, loadPhotos: showPhotos, quality: quality) { [weak self] fraction in
             self?.state = .preparing(fraction)
         }
         guard !Task.isCancelled else { return }
 
         let renderer = FlyoverRenderer(script: script, assets: assets,
-                                       info: FlyoverPreparation.info(for: subject), showPhotos: showPhotos)
+                                       info: FlyoverPreparation.info(for: subject), showPhotos: showPhotos,
+                                       quality: quality)
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(ShareConfig.brandName) — \(Self.safeName(subject.shareTitle)).mp4")
         state = .rendering(0)

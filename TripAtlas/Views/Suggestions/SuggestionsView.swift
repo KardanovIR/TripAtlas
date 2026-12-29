@@ -7,8 +7,6 @@ struct SuggestionsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var creatingAll = false
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -37,21 +35,24 @@ struct SuggestionsView: View {
                                            description: Text(L("Новые поездки появятся здесь после следующего сканирования.")))
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if importer.isCreating {
+                    CreationBar { dismiss() }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy, value: importer.isCreating)
             .navigationTitle(L("Новые поездки"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("Готово")) { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    if creatingAll {
+                    if importer.isCreatingAll {
                         ProgressView()
                     } else {
                         Button(L("Создать все")) {
-                            creatingAll = true
-                            Task {
-                                await importer.createAll(in: context)
-                                creatingAll = false
-                            }
+                            Task { await importer.createAll(in: context) }
                         }
                         .fontWeight(.semibold)
                         .disabled(importer.candidates.isEmpty)
@@ -59,6 +60,45 @@ struct SuggestionsView: View {
                 }
             }
         }
+    }
+}
+
+/// Панель внизу окна, пока создаются поездки: ждать здесь не нужно.
+private struct CreationBar: View {
+    let onClose: () -> Void
+
+    @Environment(TripImporter.self) private var importer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("Создаю поездки: %@ из %@", "\(importer.creationCurrent)", "\(importer.creationTotal)"))
+                    .font(.headline)
+                    .monospacedDigit()
+                Text(L("Ждать здесь не нужно: закройте окно, и всё продолжится само. Только не сворачивайте приложение."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            ProgressView(value: Double(importer.creationDone), total: Double(max(importer.creationTotal, 1)))
+                .tint(Theme.rose)
+                .animation(.smooth, value: importer.creationDone)
+
+            Button(action: onClose) {
+                Text(L("Закрыть и продолжить"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(Theme.sunset, in: Capsule())
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
+        .padding(18)
+        .glass(cornerRadius: 26)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 }
 

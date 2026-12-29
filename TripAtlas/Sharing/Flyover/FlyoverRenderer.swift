@@ -1,8 +1,12 @@
 import UIKit
 
-/// Рисует один кадр ролика 1080×1920. Контекст должен быть в координатах UIKit
-/// (начало слева сверху) и установлен через `UIGraphicsPushContext`.
-final class FlyoverRenderer {
+/// Рисует один кадр ролика в координатах макета 1080×1920. Контекст должен быть в координатах
+/// UIKit (начало слева сверху) и установлен через `UIGraphicsPushContext`.
+///
+/// Кадров больше тысячи, поэтому всё дорогое — тени, надписи, полароиды, градиенты —
+/// рисуется один раз в спрайт, а в кадр только накладывается. Кадры рисуются из нескольких
+/// потоков: изменяемое состояние есть только в кэшах, а они потокобезопасны.
+final class FlyoverRenderer: @unchecked Sendable {
     static let size = CGSize(width: 1080, height: 1920)
     private var W: CGFloat { Self.size.width }
     private var H: CGFloat { Self.size.height }
@@ -11,17 +15,28 @@ final class FlyoverRenderer {
     let assets: FlyoverAssets
     let info: FlyoverInfo
     let showPhotos: Bool
+    let quality: FlyoverQuality
 
-    private let background = UIColor(red: 0.086, green: 0.063, blue: 0.122, alpha: 1)
+    private let layers: MapLayerCache
+    private let cache = FlyoverSpriteCache()
+    /// Прямоугольник, занятый остановкой, в Меркаторе: зоны вне кадра не рисуем.
+    private let bounds: [CGRect]
+
+    /// Фон там, где нет карты; затемнён так же, как снимки (`FlyoverImages.mapDimming`).
+    private let background = UIColor(red: 0.076, green: 0.055, blue: 0.107, alpha: 1)
     private let palette: [UIColor] = [UIColor(Theme.coral), UIColor(Theme.rose), UIColor(Theme.violet)]
     /// Дуги маршрута в Меркаторе: `routes[i]` — от города i-1 к городу i.
     private let routes: [[CGPoint]]
 
-    init(script: FlyoverScript, assets: FlyoverAssets, info: FlyoverInfo, showPhotos: Bool) {
+    init(script: FlyoverScript, assets: FlyoverAssets, info: FlyoverInfo, showPhotos: Bool,
+         quality: FlyoverQuality = .full) {
         self.script = script
         self.assets = assets
         self.info = info
         self.showPhotos = showPhotos
+        self.quality = quality
+        layers = MapLayerCache(layers: assets.layers)
+        bounds = script.cities.map(Self.bounds(of:))
         var routes: [[CGPoint]] = [[]]
         for i in script.cities.indices.dropFirst() {
             // Дорога домой выгибается в другую сторону — туда и обратно не сливаются в одну дугу.
@@ -36,21 +51,17 @@ final class FlyoverRenderer {
     // MARK: - Кадр
 
     func draw(time: Double, in ctx: CGContext) {
-        ctx.interpolationQuality = .medium
+        ctx.interpolationQuality = .low   // спрайты и карта уже почти в нужном размере
         let view = script.camera(at: time).rect
 
         background.setFill()
         UIRectFill(CGRect(origin: .zero, size: Self.size))
         drawMap(view: view)
-        UIColor.black.withAlphaComponent(0.12).setFill()
-        UIRectFillUsingBlendMode(CGRect(origin: .zero, size: Self.size), .normal)
 
         drawRoutes(time: time, view: view, ctx: ctx)
-        drawZones(time: time, view: view, ctx: ctx)
+        drawZones(time: time, view: view)
         drawMarkers(time: time, view: view)
-        drawGradients(ctx: ctx)
-        drawBrandPill()
-        drawAttribution()
+        drawChrome()
 
         drawIntro(time: time)
         for i in script.cities.indices {
@@ -60,6 +71,25 @@ final class FlyoverRenderer {
         drawOutro(time: time)
     }
 
+    // MARK: - Спрайты
+
+    /// Рисует содержимое один раз и дальше отдаёт готовую картинку. `rect` — относительно точки привязки.
+    private func sprite(_ key: String, _ rect: CGRect, contentSize: CGSize = .zero,
+                        draw: (CGContext) -> Void) -> FlyoverSprite {
+        cache.sprite(key) {
+            let format = FlyoverImages.format(opaque: false, scale: quality.scale)
+            let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { draw($0.cgContext) }
+            return FlyoverSprite(image: image, rect: rect, contentSize: contentSize)
+        }
+    }
+
+    private func put(_ sprite: FlyoverSprite, at point: CGPoint, scale: CGFloat = 1, alpha: Double = 1) {
+        let r = sprite.rect
+        sprite.image.draw(in: CGRect(x: point.x + r.minX * scale, y: point.y + r.minY * scale,
+                                     width: r.width * scale, height: r.height * scale),
+                          blendMode: .normal, alpha: CGFloat(alpha))
+    }
+
     // MARK: - Карта
 
     private func screen(_ p: CGPoint, _ view: CGRect) -> CGPoint {
@@ -67,23 +97,29 @@ final class FlyoverRenderer {
     }
 
     private func drawMap(view: CGRect) {
-        for (index, layer) in assets.layers.enumerated() {
-            var alpha = 1.0
-            if index > 0 {
-                // Детальный снимок проявляется, когда камера приблизилась и кадр целиком внутри него.
-                let ratio = Double(view.width / layer.rect.width)
-                let zoomAlpha = 1 - Ease.step(0.72, 0.95, ratio)
-                let margin = Double(min(view.minX - layer.rect.minX, layer.rect.maxX - view.maxX,
-                                        view.minY - layer.rect.minY, layer.rect.maxY - view.maxY) / view.width)
-                alpha = min(zoomAlpha, Ease.step(0, 0.05, margin))
-            }
-            guard alpha > 0.01 else { continue }
-            let origin = screen(layer.rect.origin, view)
+        let alphas = assets.layers.indices.map { layerAlpha($0, view: view) }
+        // Непрозрачный снимок целиком закрывает всё под собой — нижние не рисуем.
+        let first = alphas.lastIndex { $0 >= 0.995 } ?? 0
+        for index in alphas.indices where index >= first && alphas[index] > 0.01 {
+            guard let image = layers.image(index) else { continue }
+            let rect = assets.layers[index].rect
+            let origin = screen(rect.origin, view)
             let dest = CGRect(x: origin.x, y: origin.y,
-                              width: layer.rect.width / view.width * W,
-                              height: layer.rect.height / view.height * H)
-            layer.image.draw(in: dest, blendMode: .normal, alpha: CGFloat(alpha))
+                              width: rect.width / view.width * W, height: rect.height / view.height * H)
+            image.draw(in: dest, blendMode: .normal, alpha: CGFloat(alphas[index]))
         }
+    }
+
+    /// Обзор виден всегда; детальный снимок проявляется, когда камера приблизилась
+    /// и кадр целиком внутри него.
+    private func layerAlpha(_ index: Int, view: CGRect) -> Double {
+        guard index > 0 else { return 1 }
+        let rect = assets.layers[index].rect
+        let ratio = Double(view.width / rect.width)
+        let zoomAlpha = 1 - Ease.step(0.72, 0.95, ratio)
+        let margin = Double(min(view.minX - rect.minX, rect.maxX - view.maxX,
+                                view.minY - rect.minY, rect.maxY - view.maxY) / view.width)
+        return min(zoomAlpha, Ease.step(0, 0.05, margin))
     }
 
     // MARK: - Маршрут
@@ -112,27 +148,33 @@ final class FlyoverRenderer {
             let count = max(2, Int(progress * Double(route.count - 1)) + 1)
             let points = route.prefix(count).map { screen($0, view) }
 
-            let path = UIBezierPath()
-            path.move(to: points[0])
-            for p in points.dropFirst() { path.addLine(to: p) }
-            path.lineWidth = 6
-            path.lineCapStyle = .round
-            path.setLineDash([2, 16], count: 2, phase: 0)
-
-            ctx.saveGState()
-            ctx.setShadow(offset: .zero, blur: 14, color: UIColor.white.withAlphaComponent(0.7).cgColor)
-            UIColor.white.withAlphaComponent(0.95).setStroke()
-            path.stroke()
-            ctx.restoreGState()
+            let frame = CGRect(origin: .zero, size: Self.size).insetBy(dx: -30, dy: -30)
+            for run in FlyoverClipping.visibleRuns(points, in: frame) {
+                let path = UIBezierPath()
+                path.move(to: run.points[0])
+                for p in run.points.dropFirst() { path.addLine(to: p) }
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                path.setLineDash([2, 16], count: 2, phase: run.offset.truncatingRemainder(dividingBy: 18))
+                // Свечение — двумя широкими полупрозрачными линиями: размытая тень в каждом кадре дорога.
+                for (width, alpha) in [(18, 0.10), (11, 0.22), (6, 0.95)] as [(CGFloat, CGFloat)] {
+                    path.lineWidth = width
+                    UIColor.white.withAlphaComponent(alpha).setStroke()
+                    path.stroke()
+                }
+            }
 
             // Самолётик на конце, пока летим.
             if progress < 1, points.count >= 2, let plane = assets.plane {
                 let tip = points[points.count - 1], prev = points[points.count - 2]
+                let icon = sprite("plane", CGRect(x: -50, y: -50, width: 100, height: 100)) { c in
+                    c.setShadow(offset: .zero, blur: 12, color: UIColor.black.withAlphaComponent(0.5).cgColor)
+                    plane.draw(in: CGRect(x: -30, y: -30, width: 60, height: 60))
+                }
                 ctx.saveGState()
                 ctx.translateBy(x: tip.x, y: tip.y)
                 ctx.rotate(by: atan2(tip.y - prev.y, tip.x - prev.x))
-                ctx.setShadow(offset: .zero, blur: 12, color: UIColor.black.withAlphaComponent(0.5).cgColor)
-                plane.draw(in: CGRect(x: -30, y: -30, width: 60, height: 60))
+                put(icon, at: .zero)
                 ctx.restoreGState()
             }
         }
@@ -145,6 +187,24 @@ final class FlyoverRenderer {
         return false
     }
 
+    private static func bounds(of city: FlyoverCity) -> CGRect {
+        var rect = CGRect.null
+        for circle in city.circles {
+            let r = CGFloat(circle.radius)
+            rect = rect.union(CGRect(x: circle.center.x - r, y: circle.center.y - r, width: 2 * r, height: 2 * r))
+        }
+        for ring in city.rings {
+            guard let first = ring.first else { continue }
+            var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+            for p in ring {
+                minX = min(minX, p.x); maxX = max(maxX, p.x)
+                minY = min(minY, p.y); maxY = max(maxY, p.y)
+            }
+            rect = rect.union(CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        }
+        return rect
+    }
+
     private func zonePath(_ city: FlyoverCity, view: CGRect) -> UIBezierPath {
         let path = UIBezierPath()
         for circle in city.circles {
@@ -153,30 +213,48 @@ final class FlyoverRenderer {
             path.append(UIBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)))
         }
         for ring in city.rings {
-            guard let first = ring.first else { continue }
-            path.move(to: screen(first, view))
-            for p in ring.dropFirst() { path.addLine(to: screen(p, view)) }
+            guard let start = ring.first else { continue }
+            // Точки ближе пикселя друг к другу ничего не добавляют: издалека граница
+            // из тысячи точек превращается в десяток.
+            var last = screen(start, view)
+            var points = [last]
+            for p in ring.dropFirst() {
+                let q = screen(p, view)
+                if abs(q.x - last.x) < 1.2 && abs(q.y - last.y) < 1.2 { continue }
+                points.append(q)
+                last = q
+            }
+            if points.count < 3 {
+                path.append(UIBezierPath(ovalIn: CGRect(x: last.x - 2, y: last.y - 2, width: 4, height: 4)))
+                continue
+            }
+            path.move(to: points[0])
+            for p in points.dropFirst() { path.addLine(to: p) }
             path.close()
         }
         path.usesEvenOddFillRule = true
         return path
     }
 
-    private func drawZones(time: Double, view: CGRect, ctx: CGContext) {
+    private func drawZones(time: Double, view: CGRect) {
+        let visible = view.insetBy(dx: -view.width * 0.05, dy: -view.height * 0.05)
         for (i, city) in script.cities.enumerated() where !city.isHome {
             let reveal = script.reveal(i, at: time)
-            guard reveal > 0 else { continue }
+            guard reveal > 0, bounds[i].intersects(visible) else { continue }
             let tint = color(script.visitNumber(i).0 - 1)
             let emphasis: Double = current(i, time: time) ? 1 : 0.45
             let path = zonePath(city, view: view)
-            path.lineWidth = 4
             path.lineJoinStyle = .round
 
-            ctx.saveGState()
-            ctx.setShadow(offset: .zero, blur: CGFloat(30 * emphasis), color: tint.withAlphaComponent(CGFloat(0.9 * reveal)).cgColor)
+            // Свечение вокруг границы.
+            for (width, alpha) in [(34, 0.10), (18, 0.18)] as [(Double, Double)] {
+                path.lineWidth = CGFloat(width * emphasis)
+                tint.withAlphaComponent(CGFloat(alpha * reveal)).setStroke()
+                path.stroke()
+            }
             tint.withAlphaComponent(CGFloat(0.42 * reveal * (0.6 + 0.4 * emphasis))).setFill()
             path.fill()
-            ctx.restoreGState()
+            path.lineWidth = 4
             tint.withAlphaComponent(CGFloat(reveal)).setStroke()
             path.stroke()
         }
@@ -188,47 +266,58 @@ final class FlyoverRenderer {
             let reveal = script.reveal(i, at: time)
             guard reveal > 0 else { continue }
             let scale = CGFloat(Ease.outBack(min(1, reveal * 1.2)))
-            let c = screen(city.center, view)
-            let r = 24 * scale
-            let rect = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
-            color(script.visitNumber(i).0 - 1).setFill()
-            UIBezierPath(ovalIn: rect).fill()
-            UIColor.white.setStroke()
-            let ring = UIBezierPath(ovalIn: rect)
-            ring.lineWidth = 3.5
-            ring.stroke()
-            text("\(script.visitNumber(i).0)", font: Fonts.rounded(26 * scale, .bold),
-                 at: CGPoint(x: c.x, y: c.y - 16 * scale), align: .center, maxWidth: 80, shadow: false)
+            guard scale > 0.01 else { continue }
+            let number = script.visitNumber(i).0
+            let marker = sprite("marker|\(number)", CGRect(x: -30, y: -30, width: 60, height: 60)) { _ in
+                let circle = UIBezierPath(ovalIn: CGRect(x: -24, y: -24, width: 48, height: 48))
+                color(number - 1).setFill()
+                circle.fill()
+                UIColor.white.setStroke()
+                circle.lineWidth = 3.5
+                circle.stroke()
+                text("\(number)", font: Fonts.rounded(26, .bold), at: CGPoint(x: 0, y: -16),
+                     align: .center, maxWidth: 80, shadow: false)
+            }
+            put(marker, at: screen(city.center, view), scale: scale)
         }
     }
 
     /// Домик: виден с самого начала, от него расходятся маршруты года.
     private func drawHomeMarker(view: CGRect) {
         guard let home = script.cities.first(where: \.isHome), let icon = assets.home else { return }
-        let c = screen(home.center, view)
-        let r: CGFloat = 30
-        let rect = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
-        let ctx = UIGraphicsGetCurrentContext()
-        ctx?.saveGState()
-        ctx?.setShadow(offset: CGSize(width: 0, height: 3), blur: 14, color: UIColor.black.withAlphaComponent(0.5).cgColor)
-        UIColor.white.setFill()
-        UIBezierPath(ovalIn: rect).fill()
-        ctx?.restoreGState()
-        icon.draw(in: rect.insetBy(dx: 14, dy: 14))
+        let marker = sprite("home", CGRect(x: -52, y: -52, width: 104, height: 104)) { ctx in
+            let rect = CGRect(x: -30, y: -30, width: 60, height: 60)
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: 3), blur: 14, color: UIColor.black.withAlphaComponent(0.5).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            ctx.restoreGState()
+            icon.draw(in: rect.insetBy(dx: 14, dy: 14))
+        }
+        put(marker, at: screen(home.center, view))
     }
 
     // MARK: - Оформление
 
-    private func drawGradients(ctx: CGContext) {
-        let space = CGColorSpaceCreateDeviceRGB()
-        let top = CGGradient(colorsSpace: space, colors: [UIColor.black.withAlphaComponent(0.6).cgColor,
-                                                           UIColor.black.withAlphaComponent(0).cgColor] as CFArray,
-                             locations: [0, 1])!
-        ctx.drawLinearGradient(top, start: .zero, end: CGPoint(x: 0, y: 560), options: [])
-        let bottom = CGGradient(colorsSpace: space, colors: [UIColor.black.withAlphaComponent(0).cgColor,
-                                                              UIColor.black.withAlphaComponent(0.75).cgColor] as CFArray,
-                                locations: [0, 1])!
-        ctx.drawLinearGradient(bottom, start: CGPoint(x: 0, y: 1180), end: CGPoint(x: 0, y: H), options: [])
+    /// Градиенты, логотип и подпись OSM одинаковы во всех кадрах — две готовые картинки.
+    private func drawChrome() {
+        let top = sprite("chrome.top", CGRect(x: 0, y: 0, width: W, height: 560)) { ctx in
+            drawGradient(ctx, from: 0.6, to: 0, startY: 0, endY: 560)
+            drawBrandPill()
+        }
+        let bottom = sprite("chrome.bottom", CGRect(x: 0, y: 1180, width: W, height: H - 1180)) { ctx in
+            drawGradient(ctx, from: 0, to: 0.75, startY: 1180, endY: H)
+            drawAttribution()
+        }
+        put(top, at: .zero)
+        put(bottom, at: .zero)
+    }
+
+    private func drawGradient(_ ctx: CGContext, from: CGFloat, to: CGFloat, startY: CGFloat, endY: CGFloat) {
+        let colors = [UIColor.black.withAlphaComponent(from).cgColor, UIColor.black.withAlphaComponent(to).cgColor]
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray,
+                                        locations: [0, 1]) else { return }
+        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: startY), end: CGPoint(x: 0, y: endY), options: [])
     }
 
     private func drawBrandPill() {
@@ -334,12 +423,14 @@ final class FlyoverRenderer {
             let slot = slots[slotIndex]
             let date = k < city.photoDates.count ? city.photoDates[k] : nil
 
+            let polaroid = sprite("polaroid|\(city.photoIDs[k])", CGRect(x: -270, y: -300, width: 540, height: 620)) {
+                drawPolaroid(image, date: date, ctx: $0)
+            }
             ctx.saveGState()
-            ctx.setAlpha(CGFloat(alpha))
+            ctx.interpolationQuality = .medium   // повёрнутая картинка: края без лесенки
             ctx.translateBy(x: slot.center.x, y: slot.center.y)
             ctx.rotate(by: slot.angle)
-            ctx.scaleBy(x: scale, y: scale)
-            drawPolaroid(image, date: date, ctx: ctx)
+            put(polaroid, at: .zero, scale: scale, alpha: alpha)
             ctx.restoreGState()
         }
     }
@@ -419,12 +510,13 @@ final class FlyoverRenderer {
         if let logo = assets.logo {
             let rect = CGRect(x: left, y: top, width: 72, height: 72)
             UIGraphicsGetCurrentContext()?.saveGState()
-            UIGraphicsGetCurrentContext()?.setAlpha(CGFloat(brandAlpha))
             UIBezierPath(roundedRect: rect, cornerRadius: 18).addClip()
-            logo.draw(in: rect)
+            logo.draw(in: rect, blendMode: .normal, alpha: CGFloat(brandAlpha))
             UIGraphicsGetCurrentContext()?.restoreGState()
         }
         text(caption, font: font, alpha: brandAlpha, at: CGPoint(x: left + 90, y: top + 14), maxWidth: width + 10)
+        text(L("Бесплатно в App Store"), font: Fonts.system(28, .medium), alpha: brandAlpha * 0.7,
+             at: CGPoint(x: W / 2, y: top + 92), align: .center, maxWidth: 940, shadow: false)
     }
 
     // MARK: - Текст
@@ -433,34 +525,54 @@ final class FlyoverRenderer {
     private func text(_ string: String, font: UIFont, color: UIColor = .white, alpha: Double = 1, at point: CGPoint,
                       align: NSTextAlignment = .left, maxWidth: CGFloat = 960, shadow: Bool = true, kern: CGFloat = 0) -> CGSize {
         guard alpha > 0.001, !string.isEmpty else { return .zero }
-        let style = NSMutableParagraphStyle()
-        style.alignment = align
-        style.lineBreakMode = .byWordWrapping
-        var attributes: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: color.withAlphaComponent(CGFloat(alpha)),
-            .paragraphStyle: style,
-            .kern: kern,
-        ]
-        if shadow {
-            let s = NSShadow()
-            s.shadowColor = UIColor.black.withAlphaComponent(CGFloat(0.45 * alpha))
-            s.shadowBlurRadius = 18
-            s.shadowOffset = CGSize(width: 0, height: 4)
-            attributes[.shadow] = s
+        // Разметка строки и размытая тень считаются один раз, прозрачность — при наложении.
+        let key = "text|\(string)|\(font.fontName)|\(font.pointSize)|\(color.hash)|\(align.rawValue)|\(maxWidth)|\(shadow)|\(kern)"
+        let label = cache.sprite(key) {
+            let style = NSMutableParagraphStyle()
+            style.alignment = align
+            style.lineBreakMode = .byWordWrapping
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: font, .foregroundColor: color, .paragraphStyle: style, .kern: kern,
+            ]
+            if shadow {
+                let s = NSShadow()
+                s.shadowColor = UIColor.black.withAlphaComponent(0.45)
+                s.shadowBlurRadius = 18
+                s.shadowOffset = CGSize(width: 0, height: 4)
+                attributes[.shadow] = s
+            }
+            let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+            let line = NSAttributedString(string: string, attributes: attributes)
+            let bounds = line.boundingRect(with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
+                                           options: options, context: nil)
+            let size = CGSize(width: ceil(bounds.width), height: ceil(bounds.height))
+            let box = CGRect(x: align == .center ? -maxWidth / 2 : 0, y: 0, width: maxWidth, height: size.height)
+            // Поля: тень и засечки выходят за рамку текста. Лишнюю ширину не храним.
+            let pad: CGFloat = shadow ? 40 : 8
+            let width = min(size.width + 8, maxWidth)
+            let used = CGRect(x: align == .center ? -(width / 2).rounded(.up) : 0, y: 0,
+                              width: width.rounded(.up), height: size.height)
+            let rect = used.insetBy(dx: -pad, dy: -pad)
+            let format = FlyoverImages.format(opaque: false, scale: quality.scale)
+            let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { _ in
+                line.draw(with: box, options: options, context: nil)
+            }
+            return FlyoverSprite(image: image, rect: rect, contentSize: size)
         }
-        let string = NSAttributedString(string: string, attributes: attributes)
-        let bounds = string.boundingRect(with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
-                                         options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-        let x = align == .center ? point.x - maxWidth / 2 : point.x
-        string.draw(with: CGRect(x: x, y: point.y, width: maxWidth, height: ceil(bounds.height)),
-                    options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-        return CGSize(width: ceil(bounds.width), height: ceil(bounds.height))
+        put(label, at: point, alpha: alpha)
+        return label.contentSize
     }
 
     /// Шрифт, уменьшенный так, чтобы строка поместилась максимум в две строки по ширине.
     private func fitted(_ string: String, base: CGFloat, min minSize: CGFloat, maxWidth: CGFloat,
                         serif: Bool = false, rounded: Bool = false) -> UIFont {
+        cache.font("\(string)|\(base)|\(minSize)|\(maxWidth)|\(serif)|\(rounded)") {
+            fit(string, base: base, min: minSize, maxWidth: maxWidth, serif: serif, rounded: rounded)
+        }
+    }
+
+    private func fit(_ string: String, base: CGFloat, min minSize: CGFloat, maxWidth: CGFloat,
+                     serif: Bool, rounded: Bool) -> UIFont {
         var size = base
         while size > minSize {
             let font = serif ? Fonts.serif(size, .bold) : rounded ? Fonts.rounded(size, .bold) : Fonts.system(size, .bold)

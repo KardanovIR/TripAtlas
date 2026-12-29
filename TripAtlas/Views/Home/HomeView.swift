@@ -50,7 +50,11 @@ struct HomeView: View {
                         if importer.isDemo && !AppSession.isScreenshotMode { DemoBanner() }
                         if importer.accessLimited { limitedAccessBanner }
 
-                        statusSection
+                        if importer.isCreating {
+                            CreationBanner { showSuggestions = true }
+                        } else {
+                            statusSection
+                        }
 
                         ForEach(tripsByYear, id: \.year) { group in
                             yearSection(group.year, trips: group.trips)
@@ -394,6 +398,44 @@ private struct StatsPanel: View {
         .padding(.horizontal, 3)   // и не касаются разделителей
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Баннер «создаю поездки»
+
+/// Окно с предложениями закрыли, а поездки ещё создаются.
+private struct CreationBanner: View {
+    let action: () -> Void
+
+    @Environment(TripImporter.self) private var importer
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    ProgressView()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("Создаю поездки: %@ из %@", "\(importer.creationCurrent)", "\(importer.creationTotal)"))
+                            .font(.headline)
+                            .monospacedDigit()
+                        Text(L("Готовые сразу появляются в атласе"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                ProgressView(value: Double(importer.creationDone), total: Double(max(importer.creationTotal, 1)))
+                    .tint(Theme.rose)
+                    .animation(.smooth, value: importer.creationDone)
+            }
+            .padding(18)
+            .contentShape(Rectangle())
+            .glass()
+        }
+        .buttonStyle(.plain)
     }
 }
 

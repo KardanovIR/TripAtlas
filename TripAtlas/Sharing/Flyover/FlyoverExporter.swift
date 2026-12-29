@@ -1,7 +1,8 @@
 import AVFoundation
 import UIKit
 
-/// Рисует кадры и кодирует их в MP4 (H.264, 1080×1920, 30 к/с).
+/// Рисует кадры и кодирует их в MP4 (H.264, 30 к/с, размер — по `FlyoverQuality`).
+/// Кадры рисуются пачками на нескольких ядрах, а в файл пишутся по порядку.
 enum FlyoverExporter {
 
     enum ExportError: Error { case writer, buffer, cancelled }
@@ -11,14 +12,15 @@ enum FlyoverExporter {
                        progress: @escaping @MainActor (Double, UIImage?) -> Void) async throws {
         try? FileManager.default.removeItem(at: url)
 
-        let size = FlyoverRenderer.size
+        let quality = renderer.quality
+        let size = quality.pixelSize
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height),
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 12_000_000,
+                AVVideoAverageBitRateKey: quality.bitRate,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoExpectedSourceFrameRateKey: FlyoverScript.fps,
                 AVVideoMaxKeyFrameIntervalKey: FlyoverScript.fps,
@@ -36,30 +38,50 @@ enum FlyoverExporter {
         writer.startSession(atSourceTime: .zero)
 
         let frames = renderer.script.frameCount
-        for frame in 0..<frames {
+        let batch = max(1, quality.parallelFrames)
+        var sincePreview = Int.max / 2
+        for start in stride(from: 0, to: frames, by: batch) {
             if Task.isCancelled {
                 writer.cancelWriting()
                 throw ExportError.cancelled
             }
-            while !input.isReadyForMoreMediaData {
-                try await Task.sleep(nanoseconds: 2_000_000)
-            }
             guard let pool = adaptor.pixelBufferPool else { throw ExportError.buffer }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            guard let buffer else { throw ExportError.buffer }
-
-            let time = Double(frame) / Double(FlyoverScript.fps)
-            let wantsPreview = frame % 12 == 0
-            let preview = autoreleasepool { draw(renderer, time: time, into: buffer, snapshot: wantsPreview) }
-
-            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame),
-                                                                       timescale: CMTimeScale(FlyoverScript.fps))) else {
-                throw ExportError.writer
+            let count = min(batch, frames - start)
+            var buffers: [CVPixelBuffer] = []
+            for _ in 0..<count {
+                var buffer: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                guard let buffer else { throw ExportError.buffer }
+                buffers.append(buffer)
             }
-            if wantsPreview || frame == frames - 1 {
-                await progress(Double(frame + 1) / Double(frames), preview)
+
+            let targets = buffers
+            DispatchQueue.concurrentPerform(iterations: count) { i in
+                autoreleasepool {
+                    draw(renderer, time: Double(start + i) / Double(FlyoverScript.fps), into: targets[i])
+                }
             }
+
+            sincePreview += count
+            let isLast = start + count == frames
+            var preview: UIImage?
+            if sincePreview >= 15 || isLast {
+                preview = autoreleasepool { thumbnail(of: buffers[0]) }
+                sincePreview = 0
+            }
+
+            for (i, buffer) in buffers.enumerated() {
+                while !input.isReadyForMoreMediaData {
+                    // Приложение свернули или кодировщик сломался — не ждём вечно.
+                    guard writer.status == .writing else { throw ExportError.writer }
+                    try await Task.sleep(nanoseconds: 2_000_000)
+                }
+                guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(start + i),
+                                                                           timescale: CMTimeScale(FlyoverScript.fps))) else {
+                    throw ExportError.writer
+                }
+            }
+            if let preview { await progress(Double(start + count) / Double(frames), preview) }
         }
 
         input.markAsFinished()
@@ -67,29 +89,40 @@ enum FlyoverExporter {
         guard writer.status == .completed else { throw ExportError.writer }
     }
 
-    /// Рисует кадр прямо в буфер видео. Возвращает уменьшенное превью, если просили.
-    private static func draw(_ renderer: FlyoverRenderer, time: Double, into buffer: CVPixelBuffer,
-                             snapshot: Bool) -> UIImage? {
+    /// Рисует кадр прямо в буфер видео.
+    private static func draw(_ renderer: FlyoverRenderer, time: Double, into buffer: CVPixelBuffer) {
+        withContext(of: buffer) { context in
+            // Координаты макета 1080×1920, начало слева сверху, как в UIKit.
+            let scale = renderer.quality.scale
+            context.translateBy(x: 0, y: CGFloat(CVPixelBufferGetHeight(buffer)))
+            context.scaleBy(x: scale, y: -scale)
+            UIGraphicsPushContext(context)
+            renderer.draw(time: time, in: context)
+            UIGraphicsPopContext()
+        }
+    }
+
+    /// Маленькая копия кадра для живого превью.
+    private static func thumbnail(of buffer: CVPixelBuffer) -> UIImage? {
+        var image: CGImage?
+        withContext(of: buffer) { image = $0.makeImage() }
+        guard let image else { return nil }
+        let size = CGSize(width: 360, height: 640)
+        return UIGraphicsImageRenderer(size: size, format: FlyoverImages.format(opaque: true)).image { _ in
+            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    private static func withContext(of buffer: CVPixelBuffer, _ body: (CGContext) -> Void) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-
-        let size = FlyoverRenderer.size
         guard let context = CGContext(
             data: CVPixelBufferGetBaseAddress(buffer),
-            width: Int(size.width), height: Int(size.height),
+            width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer),
             bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-
-        // Переводим в координаты UIKit: начало слева сверху.
-        context.translateBy(x: 0, y: size.height)
-        context.scaleBy(x: 1, y: -1)
-        UIGraphicsPushContext(context)
-        renderer.draw(time: time, in: context)
-        UIGraphicsPopContext()
-
-        guard snapshot, let image = context.makeImage() else { return nil }
-        return UIImage(cgImage: image)
+        ) else { return }
+        body(context)
     }
 }

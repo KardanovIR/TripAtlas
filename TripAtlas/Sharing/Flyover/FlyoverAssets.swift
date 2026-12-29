@@ -1,12 +1,6 @@
 import MapKit
 import UIKit
 
-/// Снимок карты и прямоугольник, который он покрывает (в Меркаторе).
-struct MapLayer {
-    let image: UIImage
-    let rect: CGRect
-}
-
 /// Всё, что нужно для отрисовки кадров. Загружается один раз до рендера.
 struct FlyoverAssets {
     /// От крупного масштаба к мелкому: сначала обзор, потом детальные снимки.
@@ -118,10 +112,11 @@ enum FlyoverPreparation {
     }
 
     /// Снимки карты и фото. `progress` — от 0 до 1.
-    static func assets(for script: FlyoverScript, loadPhotos: Bool,
+    static func assets(for script: FlyoverScript, loadPhotos: Bool, quality: FlyoverQuality,
                        progress: @escaping (Double) -> Void) async -> FlyoverAssets {
         // Обзор берём с запасом: камера отдаляется на перелётах и в финале.
-        var plans: [(CGRect, CGSize)] = [(expand(script.overview.rect, by: 1.7), CGSize(width: 1620, height: 2880))]
+        let overview = expand(script.overview.rect, by: 1.7)
+        var plans: [(CGRect, CGSize)] = [(overview, CGSize(width: 1620, height: 2880))]
         // Дом повторяется много раз, а перелёты «туда» и «обратно» совпадают — снимаем каждый один раз.
         var seen = Set<String>()
         func key(_ c: FlyoverCity) -> String { "\(c.center.x),\(c.center.y)" }
@@ -134,31 +129,17 @@ enum FlyoverPreparation {
                 let pairKey = [key(previous), key(city)].sorted().joined(separator: "|")
                 if seen.insert(pairKey).inserted {
                     let pair = previous.camera.rect.union(city.camera.rect)
-                    plans.append((fit(pair, scale: 1.3), CGSize(width: 1080, height: 1920)))
+                    let rect = fit(pair, scale: 1.3)
+                    // На дальнем перелёте снимок почти не чётче обзора — обходимся без него.
+                    let sharper = (1080 / rect.width) / (1620 / overview.width)
+                    if sharper > 1.2 { plans.append((rect, CGSize(width: 1080, height: 1920))) }
                 }
             }
         }
 
-        let photoIDs: [String] = loadPhotos ? script.cities.flatMap(\.photoIDs) : []
-        let total = Double(plans.count + photoIDs.count)
-        var done = 0.0
-
-        var layers: [MapLayer] = []
-        for (rect, size) in plans {
-            if let layer = await snapshot(rect, size: size) { layers.append(layer) }
-            done += 1
-            progress(done / total)
-        }
-        layers.sort { $0.rect.width > $1.rect.width }
-
-        var photos: [String: UIImage] = [:]
-        for id in photoIDs {
-            if let image = await ImageLoader.shared.image(for: id, targetSize: CGSize(width: 640, height: 640)) {
-                photos[id] = image
-            }
-            done += 1
-            progress(done / total)
-        }
+        let photoIDs: [String] = loadPhotos ? script.cities.flatMap(\.photoIDs).uniqued() : []
+        let loaded = await load(plans: plans, photoIDs: photoIDs, quality: quality, progress: progress)
+        let layers = loaded.layers.sorted { $0.rect.width > $1.rect.width }
 
         let plane = UIImage(systemName: "airplane",
                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 44, weight: .bold))?
@@ -166,7 +147,61 @@ enum FlyoverPreparation {
         let home = UIImage(systemName: "house.fill",
                            withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .bold))?
             .withTintColor(UIColor(Theme.rose), renderingMode: .alwaysOriginal)
-        return FlyoverAssets(layers: layers, photos: photos, logo: UIImage(named: "ShareLogo"), plane: plane, home: home)
+        return FlyoverAssets(layers: layers, photos: loaded.photos, logo: UIImage(named: "ShareLogo"), plane: plane, home: home)
+    }
+
+    // MARK: - Загрузка
+
+    private enum Loaded: Sendable {
+        case layer(MapLayer?)
+        case photo(String, UIImage?)
+    }
+
+    /// Снимки карты — по нескольку сразу. Фото — все разом: они маленькие, и ожидание iCloud
+    /// тогда ограничено одним таймаутом на все, а не на каждое.
+    private static func load(plans: [(CGRect, CGSize)], photoIDs: [String], quality: FlyoverQuality,
+                             progress: @escaping (Double) -> Void) async -> (layers: [MapLayer], photos: [String: UIImage]) {
+        let total = Double(plans.count + photoIDs.count)
+        let scale = quality.scale
+        let side: CGFloat = 420 * scale
+        var layers: [MapLayer] = []
+        var photos: [String: UIImage] = [:]
+        var done = 0.0
+
+        await withTaskGroup(of: Loaded.self) { group in
+            for id in photoIDs {
+                group.addTask { .photo(id, await photo(id, side: side)) }
+            }
+            var next = 0
+            while next < min(quality.parallelLoads, plans.count) {
+                let (rect, size) = plans[next]
+                group.addTask { .layer(await snapshot(rect, size: size, scale: scale)) }
+                next += 1
+            }
+            while let item = await group.next() {
+                switch item {
+                case .photo(let id, let image):
+                    photos[id] = image
+                case .layer(let layer):
+                    if let layer { layers.append(layer) }
+                    if next < plans.count, !Task.isCancelled {
+                        let (rect, size) = plans[next]
+                        group.addTask { .layer(await snapshot(rect, size: size, scale: scale)) }
+                        next += 1
+                    }
+                }
+                done += 1
+                progress(done / total)
+            }
+        }
+        return (layers, photos)
+    }
+
+    /// Фото из iCloud ждём недолго: лучше взять превью с телефона, чем держать весь ролик.
+    private static func photo(_ id: String, side: CGFloat) async -> UIImage? {
+        guard let image = await ImageLoader.shared.quickImage(for: id, targetSize: CGSize(width: side, height: side),
+                                                              timeout: 6) else { return nil }
+        return await Task.detached(priority: .userInitiated) { FlyoverImages.square(image, side: side) }.value
     }
 
     // MARK: - Снимки
@@ -183,7 +218,7 @@ enum FlyoverPreparation {
         return CGRect(x: Double(rect.midX) - w / 2, y: Double(rect.midY) - h / 2, width: w, height: h)
     }
 
-    private static func snapshot(_ rect: CGRect, size: CGSize) async -> MapLayer? {
+    private static func snapshot(_ rect: CGRect, size: CGSize, scale: CGFloat) async -> MapLayer? {
         let clamped = rect.intersection(CGRect(x: 0, y: 0.02, width: 1, height: 0.96))
         guard !clamped.isNull, clamped.width > 0 else { return nil }
 
@@ -220,6 +255,12 @@ enum FlyoverPreparation {
         let minX = Double(ma.x) - Double(pa.x) / sx
         let minY = Double(ma.y) - Double(pa.y) / sy
         let rectOut = CGRect(x: minX, y: minY, width: Double(size.width) / sx, height: Double(size.height) / sy)
-        return MapLayer(image: snapshot.image, rect: rectOut)
+        // Сжимаем не на главном потоке, чтобы интерфейс не подтормаживал.
+        let image = snapshot.image
+        let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let data = await Task.detached(priority: .userInitiated) {
+            FlyoverImages.encodeMap(image, pixelSize: pixels)
+        }.value
+        return data.map { MapLayer(data: $0, rect: rectOut) }
     }
 }
