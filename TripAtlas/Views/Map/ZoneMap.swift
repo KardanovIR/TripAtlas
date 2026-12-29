@@ -207,7 +207,7 @@ struct WorldMapView: View {
                 }
                 .padding(.bottom, 24)
             }
-            .navigationTitle(Plural.count(zones.count, .city))
+            .navigationTitle(Plural.count(zones.filter(\.isCity).count, .city))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationDestination(item: $selected) { zone in

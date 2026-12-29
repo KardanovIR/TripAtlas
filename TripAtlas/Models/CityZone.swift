@@ -8,6 +8,9 @@ struct CityZone: Identifiable, Hashable {
     let id: String
     let name: String
     let countryCode: String?
+    /// `false` — геокодер знает только страну (море, трасса, глушь). Такая зона есть на карте,
+    /// но городом не считается — как и в `Trip.cityKeys`.
+    let isCity: Bool
     var latitude: Double
     var longitude: Double
     var radiusKm: Double
@@ -38,6 +41,7 @@ struct CityZone: Identifiable, Hashable {
         id = place.id
         name = place.name
         countryCode = place.countryCode
+        isCity = place.city != nil
         latitude = place.latitude
         longitude = place.longitude
         radiusKm = place.radiusKm ?? 3
@@ -76,5 +80,10 @@ struct CityZone: Identifiable, Hashable {
             }
         }
         return order.compactMap { byID[$0] }
+    }
+
+    /// Только города — для списков и счётчиков. Их число совпадает с `TravelStats.cityCount`.
+    static func cities(_ trips: [Trip]) -> [CityZone] {
+        aggregate(trips).filter(\.isCity)
     }
 }

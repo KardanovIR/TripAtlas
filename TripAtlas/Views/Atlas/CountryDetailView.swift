@@ -20,21 +20,24 @@ struct CountryDetailView: View {
 
     var body: some View {
         let zones = self.zones
+        let cities = zones.filter(\.isCity)
         let countryTrips = self.countryTrips
 
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                header(zones: zones, trips: countryTrips)
+                header(zones: zones, cityCount: cities.count, trips: countryTrips)
 
                 if !zones.isEmpty {
                     ZoneMap(zones: zones, position: $position,
                             onSelect: { openedZone = $0 }, labelDistance: 1_500_000)
                         .frame(height: 280)
                         .card()
+                }
 
+                if !cities.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionTitle(title: L("Города"), trailing: "\(zones.count)")
-                        CardList(items: zones) { zone in
+                        SectionTitle(title: L("Города"), trailing: "\(cities.count)")
+                        CardList(items: cities) { zone in
                             Button { openedZone = zone } label: { CityRow(zone: zone) }
                                 .buttonStyle(.plain)
                         }
@@ -67,7 +70,7 @@ struct CountryDetailView: View {
         }
     }
 
-    private func header(zones: [CityZone], trips: [Trip]) -> some View {
+    private func header(zones: [CityZone], cityCount: Int, trips: [Trip]) -> some View {
         let photos = zones.reduce(0) { $0 + $1.photoCount }
         let days = trips.reduce(0) { $0 + $1.dayCount }
         return VStack(alignment: .leading, spacing: 10) {
@@ -77,7 +80,7 @@ struct CountryDetailView: View {
                 .font(Theme.title(38))
             HStack(spacing: 0) {
                 stat(trips.count, Plural.word(trips.count, .trip))
-                stat(zones.count, Plural.word(zones.count, .city))
+                stat(cityCount, Plural.word(cityCount, .city))
                 stat(days, Plural.word(days, .day))
                 stat(photos, L("фото"))
             }
